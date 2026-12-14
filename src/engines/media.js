@@ -4,11 +4,13 @@
    - Multi-threaded core is used automatically when the page is cross-origin isolated.
    Designed & developed by Praveen Kumar. */
 import { baseName, UserError } from './util.js';
+import { fetchParts } from './parts.js';
 import coreURL from '@ffmpeg/core?url';
-import wasmURL from '@ffmpeg/core/wasm?url';
 import coreMtURL from '@ffmpeg/core-mt?url';
-import wasmMtURL from '@ffmpeg/core-mt/wasm?url';
 import workerMtURL from '@ffmpeg/core-mt/worker?url';
+// the ~31 MB engine .wasm files are hosted as parts under /vendor/ffmpeg (every hosted file stays < 25 MB)
+const VF = (import.meta.env.BASE_URL || '/') + 'vendor/ffmpeg/';
+const wasmBlob = async (dir, progress) => URL.createObjectURL(new Blob([await fetchParts(abs(VF + dir + '/ffmpeg-core.wasm'), (p) => progress?.(0.01 + 0.08 * p, `Loading video engine (one-time, ~30 MB) ${Math.round(p * 100)}%`))], { type: 'application/wasm' }));
 
 let ff = null, loading = null, logs = [], busy = Promise.resolve(), forceST = false;
 const MT_AVAILABLE = typeof crossOriginIsolated !== 'undefined' && crossOriginIsolated && (navigator.hardwareConcurrency || 1) > 1 && (window.FILEFLUX_CONFIG || {}).videoThreads !== false && !/[?&]st=1/.test(location.search);
@@ -25,8 +27,8 @@ export async function loadFFmpeg(progress) {
     const f = new FFmpeg();
     f.on('log', ({ message }) => { logs.push(message); if (logs.length > 4000) logs.splice(0, 2000); });
     try {
-      if (useMT()) await f.load({ coreURL: abs(coreMtURL), wasmURL: abs(wasmMtURL), workerURL: abs(workerMtURL) });
-      else await f.load({ coreURL: abs(coreURL), wasmURL: abs(wasmURL) });
+      if (useMT()) await f.load({ coreURL: abs(coreMtURL), wasmURL: await wasmBlob('mt', progress), workerURL: abs(workerMtURL) });
+      else await f.load({ coreURL: abs(coreURL), wasmURL: await wasmBlob('st', progress) });
     } catch (e) {
       // Fallback: same pinned engine from the jsDelivr CDN (in case the host could not serve the 32 MB file)
       console.warn('Local video engine failed, using CDN copy', e);

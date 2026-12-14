@@ -52,6 +52,10 @@ const HI = {
   'now choose what you want in step 2.': 'अब स्टेप 2 में चुनें कि क्या करना है।',
   'there is no converter for this file type yet, but you can put it in a ZIP.': 'इस फ़ाइल टाइप के लिए अभी कन्वर्टर नहीं है, पर आप इसे ZIP में डाल सकते हैं।',
   'Doing the same file work every week?': 'हर हफ़्ते वही फ़ाइलों का काम करते हैं?',
+  'to': '→', 'Choose file': 'फ़ाइल चुनें', 'Start': 'शुरू करें', 'Or drop a file on this box – we detect the type for you.': 'या फ़ाइल इस बॉक्स पर छोड़ें – हम टाइप अपने-आप पहचान लेंगे।',
+  'Open the tool without a file': 'बिना फ़ाइल टूल खोलें', 'Most used': 'सबसे ज़्यादा इस्तेमाल', 'All tools by category': 'कैटेगरी के हिसाब से सभी टूल', 'Categories': 'कैटेगरी',
+  'Everything in one list': 'सब एक लिस्ट में', 'tools': 'टूल', 'File you have': 'आपकी फ़ाइल', 'What you want': 'आपको क्या चाहिए',
+  'choose what you want above, then press Start.': 'ऊपर चुनें कि क्या चाहिए, फिर "शुरू करें" दबाएँ।',
   'Home': 'होम', 'Text': 'टेक्स्ट', 'Text from a scan': 'स्कैन से टेक्स्ट', 'No background': 'बिना बैकग्राउंड', 'Passport photo': 'पासपोर्ट फ़ोटो', 'More for': 'और टूल –',
 };
 export const t = (s) => (lang === 'hi' && HI[s]) || s;

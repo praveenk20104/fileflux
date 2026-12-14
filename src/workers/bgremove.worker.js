@@ -4,54 +4,39 @@
    (blur-fusion foreground estimation, Forte & Pitié 2021) so no halo of the old background is left.
    Designed & developed by Praveen Kumar. */
 
+import { fetchParts } from '../engines/parts.js';
+
 const SIZE = 1024;
-let ortMod = null, sessP = null, sessKey = '';
 
-/** downloads the model – one URL, or several parts that are joined in order */
-async function loadModel(urls) {
-  urls = Array.isArray(urls) ? urls : [urls];
-  const parts = []; let got = 0; let total = 0;
-  for (let k = 0; k < urls.length; k++) {
-    const res = await fetch(urls[k]);
-    if (!res.ok) throw new Error('model download failed (HTTP ' + res.status + ')');
-    const len = +res.headers.get('content-length') || 0;
-    if (k === 0 && len) total = len * urls.length; // parts are the same size
-    if (!res.body) { const u = new Uint8Array(await res.arrayBuffer()); parts.push(u); got += u.length; continue; }
-    const rd = res.body.getReader();
-    for (;;) {
-      const { done, value } = await rd.read(); if (done) break;
-      parts.push(value); got += value.length;
-      self.postMessage({ type: 'progress', stage: 'download', p: total ? Math.min(1, got / total) : (k + 0.5) / urls.length });
-    }
-  }
-  const out = new Uint8Array(got); let o = 0;
-  for (const p of parts) { out.set(p, o); o += p.length; }
-  return out;
-}
+/* One worker = one engine attempt. The page starts a fresh worker for every attempt
+   (GPU → multi-threaded CPU → single-threaded CPU), so a failed attempt can never break the next one. */
+let engine = null; // { ort, s, ep }
 
-async function session(base, modelUrl) {
-  const key = base + '|' + [].concat(modelUrl).join(',');
-  if (sessP && sessKey === key) return sessP;
-  sessKey = key;
-  sessP = (async () => {
-    let gpu = false;
-    try { gpu = !!(self.navigator.gpu && await self.navigator.gpu.requestAdapter()); } catch { gpu = false; }
-    ortMod = gpu ? await import('onnxruntime-web/webgpu') : await import('onnxruntime-web/wasm');
-    const ort = ortMod.default || ortMod;
+async function createEngine(base, model, mode) {
+  const opts = { graphOptimizationLevel: 'all' };
+  const setup = (ort, threads) => {
     ort.env.wasm.wasmPaths = base + 'vendor/ort/';
-    ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.max(1, Math.min(4, self.navigator.hardwareConcurrency || 2)) : 1;
+    ort.env.wasm.numThreads = threads;
+    ort.env.wasm.proxy = false;
     ort.env.logLevel = 'error';
-    const model = await loadModel(modelUrl);
-    self.postMessage({ type: 'progress', stage: 'start', p: 1 });
-    const opts = { graphOptimizationLevel: 'all' };
-    if (gpu) {
-      try { const s = await ort.InferenceSession.create(model, { ...opts, executionProviders: ['webgpu'] }); return { ort, s, ep: 'webgpu' }; } catch { /* fall back to CPU below */ }
-    }
-    const s = await ort.InferenceSession.create(model, { ...opts, executionProviders: ['wasm'] });
-    return { ort, s, ep: 'wasm' };
-  })();
-  sessP.catch(() => { sessP = null; sessKey = ''; });
-  return sessP;
+  };
+  if (mode === 'fail') throw new Error('test: forced engine failure');
+  if (mode === 'gpu') {
+    if (!self.navigator.gpu) throw new Error('WebGPU is not available');
+    const adapter = await self.navigator.gpu.requestAdapter();
+    if (!adapter) throw new Error('no WebGPU adapter');
+    const m = await import('onnxruntime-web/webgpu'); const ort = m.default || m;
+    setup(ort, self.crossOriginIsolated ? Math.max(1, Math.min(4, self.navigator.hardwareConcurrency || 2)) : 1);
+    // the WebGPU engine (.jsep.wasm, 28 MB) is hosted as parts – join them and hand the bytes over
+    ort.env.wasm.wasmBinary = (await fetchParts(base + 'vendor/ort/ort-wasm-simd-threaded.jsep.wasm')).buffer;
+    const s = await ort.InferenceSession.create(model, { ...opts, executionProviders: ['webgpu'] });
+    return { ort, s, ep: 'webgpu' };
+  }
+  const m = await import('onnxruntime-web/wasm'); const ort = m.default || m;
+  const threads = mode === 'cpu1' || !self.crossOriginIsolated || typeof SharedArrayBuffer === 'undefined' ? 1 : Math.max(1, Math.min(4, self.navigator.hardwareConcurrency || 2));
+  setup(ort, threads);
+  const s = await ort.InferenceSession.create(model, { ...opts, executionProviders: ['wasm'] });
+  return { ort, s, ep: threads > 1 ? `cpu×${threads}` : 'cpu' };
 }
 
 /* ---------- small, fast image maths on Float32Arrays ---------- */
@@ -159,9 +144,15 @@ function estimateForeground(rgb, alpha, w, h) {
 }
 
 self.onmessage = async (e) => {
-  const { id, base, modelUrl, input, work, ww, wh, full, fw, fh } = e.data;
+  if (e.data.type === 'init') {
+    try { engine = await createEngine(e.data.base, e.data.model, e.data.mode); self.postMessage({ type: 'ready', ep: engine.ep }); }
+    catch (err) { self.postMessage({ type: 'initError', error: String((err && err.message) || err) }); }
+    return;
+  }
+  const { id, input, work, ww, wh, full, fw, fh } = e.data;
   try {
-    const { ort, s, ep } = await session(base, modelUrl);
+    if (!engine) throw new Error('engine not started');
+    const { ort, s, ep } = engine;
     // 1. AI mask at 1024 × 1024
     const t = new Float32Array(3 * SIZE * SIZE); const px = input; const mean = [0.485, 0.456, 0.406];
     for (let i = 0, n = SIZE * SIZE; i < n; i++) for (let c = 0; c < 3; c++) t[c * n + i] = px[i * 4 + c] / 255 - mean[c];

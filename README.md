@@ -56,6 +56,22 @@ Files over Excel's 1,048,576-row limit are automatically split across extra shee
 | Passport photo | head sized to ICAO proportions from 68 face landmarks; tilted heads are levelled automatically |
 | Server PDF → Text (Poppler) | Hindi extracted perfectly (“यहाँ है।”) where browser extraction loses ligatures |
 
+## Deploy on Cloudflare Pages (recommended – free, unlimited bandwidth)
+
+Every file in this project is under 25 MB (big engine files and the AI model are stored as parts and joined in the
+browser), so it fits Cloudflare Pages' file limit and GitHub's web-upload limit.
+
+1. Put the project on GitHub – easiest with **GitHub Desktop** (it also uploads the hidden `.github` folder).
+2. Cloudflare dashboard → **Workers & Pages → Create → Pages → Connect to Git** → pick the repo.
+3. Build settings: Framework preset **None**, Build command `npm run build`, Build output directory `dist`.
+4. Environment variables: `NODE_VERSION` = `22`, and `SITE_URL` = your final address (e.g. `https://fileflux.pages.dev`
+   or `https://www.yourdomain.com`) – used for SEO links and the sitemap.
+5. **Save and Deploy.** Your site is live at `https://<project>.pages.dev`.
+6. Custom domain: project → **Custom domains → Set up a custom domain**. Every later `git push` redeploys automatically.
+
+`public/_headers` (security + cross-origin isolation for fast video and AI) works on Cloudflare Pages and Netlify as is.
+Single-page routing needs no file on Cloudflare; Netlify uses `netlify.toml`, Vercel uses `vercel.json`.
+
 ## Deploy on Netlify (5 minutes)
 
 1. Put this folder in a GitHub repository.
@@ -133,7 +149,7 @@ The server has zero npm dependencies. It gives every job its own LibreOffice pro
 - **PDF → Word** always uses exact layout: every text line is placed in a positioned text frame at the exact spot, size, font and colour, over a picture of the page's graphics and images. It looks the same as the PDF and the text is editable, but long paragraphs don't re-flow when you add words. Text in fonts with a broken text map (some Hindi PDFs), rotated text and pattern-filled text stays inside the picture so it still looks exactly right. If a font used in the PDF isn't installed on the computer opening the .docx, Word substitutes a similar one; positions stay the same, but letter shapes can differ slightly. (The flowing-text and picture-only engines are still in `src/engines/pdf.js` as `layout: 'text' | 'image'` if you ever want to expose them again.)
 - **OCR** accuracy depends on the photo: sharp, straight, well-lit pages give ~98 %; handwriting is not supported.
 - **Video** uses the device's hardware encoder (WebCodecs) where the browser supports it – about 6× faster – and FFmpeg (WebAssembly) everywhere else, e.g. for AVI/WMV. H.264 sources convert to MP4 instantly without re-encoding.
-- **Background removal** uses the ISNet model (Apache-2.0, `models/`) through ONNX Runtime Web – WebGPU when the browser has it, otherwise multi-threaded WebAssembly. After the AI mask, an edge-aware guided filter snaps the cut to the real edges, stray bits of background are removed, and the edge colours are cleaned (colour decontamination), so no halo of the old background is left. The 47 MB model (stored as 3 parts in `models/`) downloads once per visitor and is then cached. Speed: about 1–2 s per photo with a GPU, about 5–8 s on a 2-core laptop without one. Very fine hair on a busy background can still be slightly soft. To serve the model from a CDN instead of your own site, set `bgModelUrl` in `public/config.js`.
+- **Background removal** uses the ISNet model (Apache-2.0, `models/`) through ONNX Runtime Web – WebGPU when the browser has it, otherwise multi-threaded WebAssembly. After the AI mask, an edge-aware guided filter snaps the cut to the real edges, stray bits of background are removed, and the edge colours are cleaned (colour decontamination), so no halo of the old background is left. The engine starts in a fresh worker and falls back automatically: WebGPU → multi-threaded CPU → single-threaded CPU, so a browser or GPU-driver problem never stops the tool (the engine used is logged in the console as `FileFlux AI engine: …`). The 47 MB model (stored as 3 parts in `models/`) downloads once per visitor and is then cached. Speed: about 1–2 s per photo with a GPU, about 5–8 s on a 2-core laptop without one. Very fine hair on a busy background can still be slightly soft. To serve the model from a CDN instead of your own site, set `bgModelUrl` in `public/config.js`.
 - **Stronger PDF compression with Ghostscript** was deliberately not added: Ghostscript is AGPL-licensed, which would force the whole website to be open-sourced. CMYK and special-colour images are therefore kept untouched (exact colours) instead of being converted.
 - **SheetJS** (used only for old .xls/.xlsb/.ods and "as shown in Excel" values) is installed from npm at 0.18.5. SheetJS publishes newer versions only on its own site; to upgrade run `npm i https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz` (same API).
 - Not verifiable from the build environment: testing on real iPhone/Safari, Firefox and opening outputs in Microsoft Office itself – please do a quick manual check after deploying.

@@ -10,7 +10,8 @@
                   no file names, file contents, breadcrumbs or personal data.
    webcodecs      false = never use hardware (WebCodecs) video encoding, always use FFmpeg.
    videoThreads   false = never use the multi-threaded FFmpeg engine.
-   bgModelUrl     Optional URL of the background-removal model (.onnx). Leave '' to use /vendor/bg/isnet-general-use-w8.onnx. */
+   bgModelUrl     Optional URL of the background-removal model (.onnx). Leave '' to use the copy in /vendor/bg.
+   bgModes        Optional order of AI engines to try, e.g. ['cpu', 'cpu1'] to never use the GPU. Default: ['gpu', 'cpu', 'cpu1']. */
 window.FILEFLUX_CONFIG = {
   officeServer: '',
   errorEndpoint: '',

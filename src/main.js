@@ -80,6 +80,8 @@ document.addEventListener('click', (e) => {
   go(url.pathname + url.hash);
 });
 addEventListener('popstate', () => render());
+// close any open converter picker when clicking elsewhere
+document.addEventListener('click', (e) => { if (!e.target.closest('.pick')) document.querySelectorAll('.pick .pop').forEach((x) => { x.hidden = true; x.previousElementSibling?.setAttribute('aria-expanded', 'false'); }); });
 addEventListener('beforeunload', (e) => { if (busy) { e.preventDefault(); e.returnValue = ''; } });
 
 function setMeta(title, desc) {
@@ -133,6 +135,10 @@ function toolsForSource(src) {
 const sourceOfExt = (ext) => SOURCES.find((s) => s.exts.includes(String(ext).toLowerCase()));
 const sourceOfTool = (t) => (t.accept === '*' ? SOURCES.find((s) => s.id === 'archive') : sourceOfExt(t.accept.split(',')[0].slice(1)));
 
+const POPULAR = ['pdf-to-word', 'compress-pdf', 'remove-background', 'heic-to-jpg', 'compress-image', 'word-to-pdf', 'merge-pdf', 'video-to-audio'];
+const CAT_BADGE = { recipe: ['1-CLICK', 'c-recipe'], document: ['DOC', 'c-document'], pdf: ['PDF', 'c-pdf'], image: ['JPG', 'c-image'], video: ['MP4', 'c-video'], audio: ['MP3', 'c-audio'], compress: ['KB', 'c-size'], archive: ['ZIP', 'c-archive'], data: ['{ }', 'c-data'] };
+const targetLabel = (t) => tr(TARGET_NAME[t.id] || NICE[t.to] || t.to);
+
 function renderHome() {
   setMeta('FileFlux – Free file converter, compressor & resizer (100% private)', `Convert, compress and resize PDF, Word, Excel, images, video, audio and archives in your browser. ${TOOLS.length} free tools, no upload. Designed & developed by Praveen Kumar.`);
   app.innerHTML = `
@@ -142,21 +148,16 @@ function renderHome() {
         <h1>${tr('Convert any file, right in your browser.')}</h1>
         <p class="lead">${tr('Pick the file you have and what you need. Nothing is uploaded – your device does the work.')}</p>
       </div>
-      <div class="board" id="board">
-        <div class="board-step">
-          <h2 class="step-q"><span class="num" aria-hidden="true">1</span>${tr('What file do you have?')}</h2>
-          <div class="sources" role="radiogroup" aria-label="${esc(tr('What file do you have?'))}">${SOURCES.map((x, i) => `<button type="button" role="radio" class="src" data-src="${x.id}" aria-checked="${i === 0}"><span class="fb ${x.cls}">${esc(x.badge)}</span><span>${esc(tr(x.label))}</span></button>`).join('')}</div>
+      <div class="conv" id="conv">
+        <div class="conv-row">
+          <span class="conv-w">${tr('Convert')}</span>
+          <div class="pick" id="pFrom"></div>
+          <span class="conv-w">${tr('to')}</span>
+          <div class="pick" id="pTo"></div>
+          <button type="button" class="btn btn-primary conv-go" id="go">${I.upload}<span class="go-l">${tr('Choose file')}</span></button>
         </div>
-        <div class="board-step">
-          <h2 class="step-q"><span class="num" aria-hidden="true">2</span>${tr('What do you want to do?')}</h2>
-          <div id="targets" aria-live="polite"></div>
-        </div>
-        <div class="board-drop" id="hz" tabindex="0" role="button" aria-label="${esc(tr('Or drop your file here'))}">
-          ${I.upload}
-          <div><p class="big">${tr('Or drop your file here')}</p><p class="sub">${tr('We pick the right file type for you')}</p></div>
-          <input type="file" id="hzf" class="sr" multiple />
-        </div>
-        <div class="detect" id="detect" aria-live="polite"></div>
+        <p class="conv-hint" id="convHint">${tr('Or drop a file on this box – we detect the type for you.')} <a href="#" id="openTool">${tr('Open the tool without a file')}</a></p>
+        <input type="file" id="hzf" class="sr" multiple />
       </div>
       <ul class="trust">
         <li>${I.shield} ${tr('Never uploaded')}</li>
@@ -167,13 +168,24 @@ function renderHome() {
     </div>
   </section>
 
-  <section class="section" id="tools">
+  <section class="section pop-sec">
+    <div class="wrap">
+      <h2>${tr('Most used')}</h2>
+      <div class="popular">${POPULAR.map((id) => toolById[id]).filter(Boolean).map((t) => `<a class="pcard k-${t.cat}" href="/${t.id}" data-link>${pills(t)}<b>${esc(toolTitle(t))}</b><span class="pc-d">${esc(toolDesc(t))}</span></a>`).join('')}</div>
+    </div>
+  </section>
+
+  <section class="section cats-sec" id="tools">
     <div class="wrap">
       <div class="sec-head">
-        <h2>${tr('All tools')}</h2>
+        <h2>${tr('All tools by category')}</h2>
         <label class="search"><span class="sr">${tr('Search tools')}</span>${I.search}<input id="q" type="search" placeholder="${tr('Search – “pdf to word”, “compress”, “heic”')}" autocomplete="off" /></label>
       </div>
-      <div class="index" id="grid"></div>
+      <div class="cats" role="tablist" aria-label="${esc(tr('Categories'))}">
+        <button type="button" role="tab" class="cat all" data-cat="all" aria-selected="true"><span class="cat-badge c-ink">${TOOLS.length}</span><span class="cat-t"><b>${tr('All tools')}</b><small>${tr('Everything in one list')}</small></span></button>
+        ${CATEGORIES.filter((c) => c.id !== 'all').map((c) => { const n = TOOLS.filter((t) => inCat(t, c.id)).length; const [bt, bc] = CAT_BADGE[c.id] || ['•', 'c-document']; return `<button type="button" role="tab" class="cat k-${c.id}" data-cat="${c.id}" aria-selected="false"><span class="cat-badge ${bc}">${bt}</span><span class="cat-t"><b>${esc(tr(c.label))}</b><small>${n} ${tr('tools')}</small></span></button>`; }).join('')}
+      </div>
+      <div class="cards" id="grid" role="tabpanel"></div>
     </div>
   </section>
 
@@ -195,54 +207,81 @@ function renderHome() {
   </section>
   ${automationBand()}`;
 
-  /* switchboard */
-  const targets = $('#targets');
-  let current = SOURCES[0];
-  const drawTargets = () => {
-    const list = toolsForSource(current);
-    const conv = list.filter((t) => !EDIT_CATS.has(t.cat)), edit = list.filter((t) => EDIT_CATS.has(t.cat));
-    const btn = (t) => `<a class="tgt k-${t.cat}" href="/${t.id}" data-link data-keep><b>${esc(tr(TARGET_NAME[t.id] || NICE[t.to] || t.to))}</b><span>${esc(toolTitle(t))}</span></a>`;
-    const act = (t) => `<a class="act k-${t.cat}" href="/${t.id}" data-link data-keep>${esc(toolTitle(t))}</a>`;
-    targets.innerHTML = (conv.length ? `<p class="grp">${tr('Convert to')}</p><div class="tgts">${conv.map(btn).join('')}</div>` : '')
-      + (edit.length ? `<p class="grp">${tr('Edit, compress & more')}</p><div class="acts">${edit.map(act).join('')}</div>` : '');
+  /* ---------- "Convert [from] to [to]" ---------- */
+  let from = SOURCES[0], to = null;
+  const pFrom = $('#pFrom'), pTo = $('#pTo'), goBtn = $('#go'), hzf = $('#hzf'), hint = $('#convHint');
+  const fromBtn = (x) => `<span class="fb ${x.cls}">${esc(x.badge)}</span><span class="pick-l">${esc(tr(x.label))}</span>`;
+  const toBtn = (t) => `<span class="pill ${PILL[t.to] || 'c-document'}">${esc(t.to)}</span><span class="pick-l">${esc(EDIT_CATS.has(t.cat) ? toolTitle(t) : targetLabel(t))}</span>`;
+  const picker = (el, label, renderBtn, renderList, onPick) => {
+    el.innerHTML = `<button type="button" class="pick-b" aria-haspopup="listbox" aria-expanded="false" aria-label="${esc(label)}"></button><div class="pop" role="listbox" hidden></div>`;
+    const b = el.querySelector('.pick-b'), pop = el.querySelector('.pop');
+    const close = (focus) => { pop.hidden = true; b.setAttribute('aria-expanded', 'false'); if (focus) b.focus(); };
+    const open = () => {
+      app.querySelectorAll('.pick .pop').forEach((x) => { if (x !== pop) { x.hidden = true; x.previousElementSibling.setAttribute('aria-expanded', 'false'); } });
+      pop.innerHTML = renderList(); pop.hidden = false; b.setAttribute('aria-expanded', 'true');
+      (pop.querySelector('[aria-selected=true]') || pop.querySelector('[role=option]'))?.focus();
+    };
+    b.addEventListener('click', () => (pop.hidden ? open() : close(true)));
+    b.addEventListener('keydown', (e) => { if (e.key === 'ArrowDown') { e.preventDefault(); open(); } });
+    pop.addEventListener('click', (e) => { const o = e.target.closest('[role=option]'); if (!o) return; onPick(o.dataset.v); close(true); });
+    pop.addEventListener('keydown', (e) => {
+      const opts = [...pop.querySelectorAll('[role=option]')]; const i = opts.indexOf(document.activeElement);
+      if (e.key === 'Escape') { e.preventDefault(); close(true); }
+      else if (e.key === 'ArrowDown' || e.key === 'ArrowRight') { e.preventDefault(); opts[Math.min(opts.length - 1, i + 1)]?.focus(); }
+      else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') { e.preventDefault(); opts[Math.max(0, i - 1)]?.focus(); }
+      else if (e.key === 'Tab') close(false);
+    });
+    return { set: (html) => { b.innerHTML = html + '<svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>'; }, close };
   };
-  const pick = (src) => { current = src; app.querySelectorAll('.src').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.src === src.id))); drawTargets(); };
-  app.querySelectorAll('.src').forEach((b) => b.addEventListener('click', () => { pendingFiles = null; $('#detect').innerHTML = ''; pick(SOURCES.find((x) => x.id === b.dataset.src)); }));
-  $('.sources').addEventListener('keydown', (e) => {
-    if (!/^Arrow(Left|Right|Up|Down)$/.test(e.key)) return; e.preventDefault();
-    const i = SOURCES.indexOf(current); const n = SOURCES[(i + (/Right|Down/.test(e.key) ? 1 : SOURCES.length - 1)) % SOURCES.length];
-    pick(n); app.querySelector(`.src[data-src="${n.id}"]`).focus();
-  });
-  drawTargets();
-
-  /* tool index grouped by category + search */
-  const grid = $('#grid'), q = $('#q');
-  const draw = () => {
-    const term = q.value.trim().toLowerCase();
-    const words = term.split(/\s+/).filter(Boolean);
-    const match = (t) => words.every((w) => `${t.title} ${toolTitle(t)} ${t.desc} ${t.from} ${t.to} ${t.accept} ${t.id}`.toLowerCase().includes(w.replace(/^\./, '')));
-    const groups = CATEGORIES.filter((c) => c.id !== 'all').map((c) => ({ c, list: TOOLS.filter((t) => t.cat === c.id && match(t)) })).filter((g) => g.list.length);
-    grid.innerHTML = groups.length ? groups.map(({ c, list }) => `<section class="group k-${c.id}"><h3 class="tab">${esc(tr(c.label))}<span>${list.length}</span></h3><ul>${list.map(rowHtml).join('')}</ul></section>`).join('')
-      : `<p class="empty">${tr('No tool matches')} “${esc(term)}”. ${tr('Try a format like “pdf”, “mp4” or “excel”.')}</p>`;
+  const fromP = picker(pFrom, tr('File you have'), fromBtn,
+    () => `<p class="pop-h">${tr('What file do you have?')}</p><div class="pop-grid">${SOURCES.map((x) => `<button type="button" role="option" tabindex="-1" data-v="${x.id}" aria-selected="${x === from}">${fromBtn(x)}</button>`).join('')}</div>`,
+    (v) => { from = SOURCES.find((x) => x.id === v); pendingFiles = null; to = null; sync(); });
+  const toP = picker(pTo, tr('What you want'), toBtn,
+    () => { const list = toolsForSource(from); const conv = list.filter((t) => !EDIT_CATS.has(t.cat)), edit = list.filter((t) => EDIT_CATS.has(t.cat));
+      const opt = (t) => `<button type="button" role="option" tabindex="-1" data-v="${t.id}" aria-selected="${t === to}">${toBtn(t)}${EDIT_CATS.has(t.cat) ? '' : `<small>${esc(toolTitle(t))}</small>`}</button>`;
+      return (conv.length ? `<p class="pop-h">${tr('Convert to')}</p><div class="pop-list">${conv.map(opt).join('')}</div>` : '') + (edit.length ? `<p class="pop-h">${tr('Edit, compress & more')}</p><div class="pop-list">${edit.map(opt).join('')}</div>` : ''); },
+    (v) => { to = toolById[v]; sync(); });
+  const sync = () => {
+    const list = toolsForSource(from);
+    if (!to || !list.includes(to)) to = list.find((t) => !EDIT_CATS.has(t.cat)) || list[0];
+    fromP.set(fromBtn(from)); toP.set(toBtn(to));
+    goBtn.querySelector('.go-l').textContent = pendingFiles ? tr('Start') : tr('Choose file');
+    $('#openTool').setAttribute('href', '/' + to.id);
+    hzf.setAttribute('accept', to.accept === '*' ? '' : to.accept);
   };
-  q.addEventListener('input', draw);
-  draw();
-
-  /* drop a file: pick its type automatically */
-  const hz = $('#hz'), hzf = $('#hzf'), det = $('#detect');
-  const handle = (files) => {
+  sync();
+  goBtn.addEventListener('click', () => { if (pendingFiles) go('/' + to.id); else hzf.click(); });
+  $('#openTool').addEventListener('click', (e) => { e.preventDefault(); pendingFiles = null; go('/' + to.id); });
+  const take = (files) => {
     files = [...files]; if (!files.length) return;
     const f = files[0]; const src = sourceOfExt(extOf(f.name));
-    pendingFiles = files;
-    const label = `<b>${esc(files.length > 1 ? `${files.length} ${tr('files')}` : f.name)}</b> <span class="muted">(${formatBytes(files.reduce((a, x) => a + x.size, 0))})</span>`;
-    if (src) { pick(src); det.innerHTML = `${I.info}<span>${label} – ${tr('now choose what you want in step 2.')}</span>`; targets.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
-    else { det.innerHTML = `${I.info}<span>${label} – ${tr('there is no converter for this file type yet, but you can put it in a ZIP.')}</span> <a class="chip" href="/create-zip" data-link data-keep>${esc(toolTitle(toolById['create-zip']))}</a>`; }
+    if (!src) { hint.innerHTML = `${I.info}<span><b>${esc(f.name)}</b> – ${tr('there is no converter for this file type yet, but you can put it in a ZIP.')}</span> <a class="chip" href="/create-zip" data-link>${esc(toolTitle(toolById['create-zip']))}</a>`; pendingFiles = files; return; }
+    const keep = to && to.accept !== '*' && to.accept.split(',').includes('.' + extOf(f.name).toLowerCase());
+    if (!keep) { from = src; to = null; }
+    pendingFiles = files; sync();
+    hint.classList.add('ready');
+    hint.innerHTML = `${I.info}<span><b>${esc(files.length > 1 ? `${files.length} ${tr('files')}` : f.name)}</b> <span class="muted">(${formatBytes(files.reduce((a, x) => a + x.size, 0))})</span> – ${tr('choose what you want above, then press Start.')}</span>`;
   };
-  $('#board').addEventListener('click', (e) => { const a = e.target.closest('a[data-link]'); if (a && !a.hasAttribute('data-keep')) pendingFiles = null; });
-  hz.addEventListener('click', () => hzf.click());
-  hz.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); hzf.click(); } });
-  hzf.addEventListener('change', () => handle(hzf.files));
-  dropTarget(hz, handle);
+  hzf.addEventListener('change', () => { const fs = [...hzf.files]; hzf.value = ''; if (!fs.length) return; const src = sourceOfExt(extOf(fs[0].name)); if (src && to && (to.accept === '*' || to.accept.split(',').includes('.' + extOf(fs[0].name).toLowerCase()))) { pendingFiles = fs; go('/' + to.id); } else take(fs); });
+  dropTarget($('#conv'), take);
+
+  /* ---------- categories + search ---------- */
+  let cat = 'all';
+  const grid = $('#grid'), q = $('#q');
+  const draw = () => {
+    const words = q.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const match = (t) => words.every((w) => `${t.title} ${toolTitle(t)} ${t.desc} ${t.from} ${t.to} ${t.accept} ${t.id}`.toLowerCase().includes(w.replace(/^\./, '')));
+    const list = TOOLS.filter((t) => (words.length ? true : inCat(t, cat)) && match(t));
+    grid.innerHTML = list.length ? list.map(cardHtml).join('') : `<p class="empty">${tr('No tool matches')} “${esc(q.value.trim())}”. ${tr('Try a format like “pdf”, “mp4” or “excel”.')}</p>`;
+  };
+  const setCat = (c) => { cat = c; app.querySelectorAll('.cat').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.cat === c))); draw(); };
+  app.querySelectorAll('.cat').forEach((b) => b.addEventListener('click', () => { q.value = ''; setCat(b.dataset.cat); }));
+  q.addEventListener('input', () => { if (q.value.trim()) app.querySelectorAll('.cat').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.cat === 'all'))); else setCat(cat); draw(); });
+  draw();
+}
+
+function cardHtml(t) {
+  return `<a class="tcard k-${t.cat}" href="/${t.id}" data-link><span class="tc-top">${pills(t)}${t.tag && t.tag !== 'Recipe' ? `<span class="tag">${esc(t.tag)}</span>` : ''}</span><b>${esc(toolTitle(t))}</b><span class="tc-d">${esc(toolDesc(t))}</span></a>`;
 }
 
 function rowHtml(t) {

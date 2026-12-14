@@ -4,6 +4,7 @@
    Designed & developed by Praveen Kumar. */
 import { baseName, UserError } from './util.js';
 import { decodeImage, encodeCanvas, makeCanvas } from './image.js';
+import { fetchParts } from './parts.js';
 
 const V = (import.meta.env.BASE_URL || '/') + 'vendor/mediapipe/';
 const scripts = new Map();
@@ -105,26 +106,66 @@ function composite(src, mask, bg) {
 }
 
 /* ---------------- background removal (any object, pro-quality edges) ---------------- */
-let bgWorker = null; let bgSeq = 0;
-const bgJobs = new Map();
-function bgw() {
-  if (!bgWorker) {
-    bgWorker = new Worker(new URL('../workers/bgremove.worker.js', import.meta.url), { type: 'module' });
-    bgWorker.onmessage = (e) => {
-      const d = e.data;
-      if (d.type === 'progress') { for (const j of bgJobs.values()) j.progress?.(d); return; }
-      const j = bgJobs.get(d.id); if (!j) return; bgJobs.delete(d.id);
-      d.ok ? j.res(d) : j.rej(new Error(d.error));
-    };
-    bgWorker.onerror = (e) => { for (const j of bgJobs.values()) j.rej(new Error(e.message || 'background-removal engine crashed')); bgJobs.clear(); bgWorker = null; };
+/* Engine manager: tries GPU → multi-threaded CPU → single-threaded CPU, each in a FRESH worker, and keeps
+   the first one that starts. A failed attempt is thrown away completely, so it can never break the next one. */
+let modelP = null;            // the AI model, downloaded once per page
+let engineP = null;           // { worker, ep, mode }
+const badModes = new Set();   // modes that failed in this browser (skipped next time)
+const failures = [];          // why they failed (shown if nothing works)
+let bgSeq = 0;
+const baseUrl = () => new URL(import.meta.env.BASE_URL || '/', location.href).href;
+
+function getModel(progress) {
+  if (!modelP) {
+    const custom = window.FILEFLUX_CONFIG?.bgModelUrl;
+    const prog = (p) => progress?.(0.05 + 0.35 * p, `Loading the AI model (first time only) ${Math.round(p * 100)}%`);
+    modelP = (custom
+      ? fetch(new URL(custom, location.href).href).then((r) => { if (!r.ok) throw new Error('model download failed (HTTP ' + r.status + ')'); return r.arrayBuffer(); }).then((b) => new Uint8Array(b))
+      : fetchParts(baseUrl() + 'vendor/bg/isnet-general-use-w8.onnx', prog));
+    modelP.catch(() => { modelP = null; });
   }
-  return bgWorker;
+  return modelP;
+}
+function newWorker() { return new Worker(new URL('../workers/bgremove.worker.js', import.meta.url), { type: 'module' }); }
+function startIn(worker, model, mode) {
+  return new Promise((res, rej) => {
+    const timer = setTimeout(() => rej(new Error('timed out')), 120000);
+    worker.onmessage = (e) => { const d = e.data; if (d.type === 'ready') { clearTimeout(timer); res(d.ep); } else if (d.type === 'initError') { clearTimeout(timer); rej(new Error(d.error)); } };
+    worker.onerror = (e) => { clearTimeout(timer); e.preventDefault?.(); rej(new Error(e.message || 'worker crashed')); };
+    worker.postMessage({ type: 'init', base: baseUrl(), model: model.slice(), mode });
+  });
+}
+function engine(progress) {
+  if (!engineP) engineP = (async () => {
+    const model = await getModel(progress);
+    progress?.(0.42, 'Starting the AI engine');
+    const wanted = window.FILEFLUX_CONFIG?.bgModes || ['gpu', 'cpu', 'cpu1'];
+    const modes = wanted.filter((m) => !badModes.has(m) && (m !== 'gpu' || 'gpu' in navigator));
+    for (const mode of modes) {
+      const worker = newWorker();
+      try { const ep = await startIn(worker, model, mode); return { worker, ep, mode }; }
+      catch (e) { failures.push(`${mode}: ${e.message}`); badModes.add(mode); worker.terminate(); }
+    }
+    throw new UserError('The AI engine could not start in this browser. Please update your browser (Chrome, Edge, Firefox or Safari) and try again. Details: ' + failures.slice(-4).join(' | '));
+  })();
+  engineP.catch(() => { engineP = null; });
+  return engineP;
+}
+function runIn(eng, msg, transfer, progress) {
+  return new Promise((res, rej) => {
+    const w = eng.worker;
+    w.onmessage = (e) => {
+      const d = e.data;
+      if (d.type === 'progress') { if (d.stage === 'ai') progress?.(0.48, 'Finding the subject'); else if (d.stage === 'refine') progress?.(0.7 + 0.15 * d.p, 'Refining edges'); return; }
+      if (d.id !== msg.id) return;
+      d.ok ? res(d) : rej(new Error(d.error));
+    };
+    w.onerror = (e) => { e.preventDefault?.(); rej(new Error(e.message || 'worker crashed')); };
+    w.postMessage(msg, transfer);
+  });
 }
 const BG_WORK_MAX = 2048; // refinement resolution; the result is always full size
 export async function cutOut(src, progress) {
-  const base = new URL(import.meta.env.BASE_URL || '/', location.href).href;
-  const custom = window.FILEFLUX_CONFIG?.bgModelUrl;
-  const modelUrl = custom ? [new URL(custom, location.href).href] : [1, 2, 3].map((i) => `${base}vendor/bg/isnet-general-use-w8.onnx.part${i}`);
   const W = src.width, H = src.height;
   const pix = (c) => c.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, c.width, c.height).data;
   const scaled = (w, h) => { const c = makeCanvas(w, h); const x = c.getContext('2d'); x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high'; x.drawImage(src, 0, 0, w, h); return c; };
@@ -132,16 +173,19 @@ export async function cutOut(src, progress) {
   const input = pix(scaled(1024, 1024));
   const work = k === 1 ? null : pix(scaled(ww, wh));
   const full = pix(src);
-  const id = ++bgSeq;
-  const r = await new Promise((res, rej) => {
-    bgJobs.set(id, { res, rej, progress: (d) => {
-      if (d.stage === 'download') progress?.(0.05 + 0.35 * d.p, `Loading the AI model (first time only) ${Math.round(d.p * 100)}%`);
-      else if (d.stage === 'ai') progress?.(0.45, 'Finding the subject');
-      else if (d.stage === 'refine') progress?.(0.7 + 0.15 * d.p, 'Refining edges');
-    } });
-    const msg = { id, base, modelUrl, input, work: work || full, ww, wh, full, fw: W, fh: H };
-    bgw().postMessage(msg, work ? [input.buffer, work.buffer] : [input.buffer]);
-  });
+  let r = null;
+  for (let attempt = 0; attempt < 3 && !r; attempt++) {
+    const eng = await engine(progress);
+    const msg = { id: ++bgSeq, input: input.slice(), work: work || full, ww, wh, full, fw: W, fh: H };
+    try { r = await runIn(eng, msg, [msg.input.buffer], progress); }
+    catch (e) {
+      // the engine started but failed while working (e.g. a GPU driver problem): drop it and use the next one
+      console.warn('AI engine', eng.mode, 'failed, trying the next one:', e.message);
+      eng.worker.terminate(); badModes.add(eng.mode); failures.push(`${eng.mode}: ${e.message}`); engineP = null;
+      if (attempt === 2) throw e;
+    }
+  }
+  console.info('FileFlux AI engine:', r.ep);
   if (r.empty) return null;
   const out = makeCanvas(W, H);
   out.getContext('2d').putImageData(new ImageData(r.rgba, W, H), 0, 0);
@@ -150,7 +194,7 @@ export async function cutOut(src, progress) {
 
 export async function removeBackground(file, opts, progress) {
   const [src] = await decodeImage(file);
-  progress?.(0.05, 'Starting the AI engine');
+  progress?.(0.04, 'Loading the AI model');
   const cut = await cutOut(src, progress);
   if (!cut || cut.coverage < 0.001) throw new UserError('No clear subject was found in this photo. Try a photo where the person or object stands out from the background.');
   progress?.(0.9, 'Saving');
