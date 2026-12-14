@@ -1,0 +1,167 @@
+# FileFlux – private, in-browser file converter
+
+**Designed & developed by [Praveen Kumar](https://praveenjha.netlify.app/)** · Automation & custom automation sheets: **praveenk20104@gmail.com**
+
+FileFlux converts, compresses and resizes documents, images, video, audio, archives and data. It does all of this **inside the visitor's own browser**, using WebAssembly and Web Workers. No file is ever uploaded.
+
+## Why this architecture
+
+| Goal | How FileFlux does it |
+|---|---|
+| 50,000+ users at the same time without lag | There is no processing server. Every visitor's own device does its own conversion, and the site itself is static files on a CDN. More users means more devices doing the work, not a busier server. |
+| 1,000,000+ row spreadsheets in about 2 seconds | A custom byte-level streaming engine (`src/engines/fastsheet.js`) splits CSV→Excel work across **all CPU cores** using joinable compressed blocks, the technique used by parallel compressors like pigz. Excel→CSV streams the sheet XML byte-by-byte, so huge sheets never hit JavaScript string limits. |
+| No quality loss | Quality is preserved wherever the format allows it: JPGs are embedded in PDFs untouched, H.264 videos are re-packaged without re-encoding, audio streams are copied when possible, images are resized with Lanczos3, and PNG/JPG→PDF never re-compresses. |
+| Privacy | Files never leave the device. There is no backend, no database and no logs. |
+
+### Measured speed (1,000,000 rows × 8 columns, 74 MB CSV)
+
+Measured in headless Chrome on a **2-core cloud VM**. A normal 4–8 core laptop is faster.
+
+| Conversion | Time | Output check |
+|---|---|---|
+| CSV → Excel (.xlsx, bold frozen header, filters) | ≈ 3.8 s | 1,000,000 rows, opens in Excel / LibreOffice |
+| Excel → CSV | ≈ 3.4 s | byte-identical to the original CSV |
+
+Files over Excel's 1,048,576-row limit are automatically split across extra sheets, with the header repeated on each.
+
+## The 48 tools
+
+**1-click recipes:** Photo for online form (any photo → JPG under your KB limit) · iPhone photos → JPG ZIP · Scans → small PDF · PDFs → one numbered, compressed PDF · Video for WhatsApp
+**Documents & Office:** Word→PDF · PDF→Word (**exact layout: looks identical to the PDF, with editable text**; OCR for scans) · PDF→JPG/PNG · JPG/PNG→PDF · PowerPoint→PDF · Excel→CSV · CSV→Excel · Word/PDF→Text · OCR – image/scan to text (English + Hindi)
+**PDF tools:** Merge · Split / extract · Rotate · Watermark (any language) · Page numbers · Protect (AES-256) · Unlock · Compress PDF (incl. black & white and scan mode)
+**Images:** HEIC→JPG/PNG (incl. 10-bit) · PNG→JPG · JPG→PNG · JPG/PNG→WebP · JPG/PNG→SVG · TIFF/BMP→JPG/PNG · **Remove background (AI – people, products, animals, objects)** · **Passport / visa photo maker (AI)**
+**Video:** MOV/MKV/AVI/WMV→MP4 · Video→GIF · Compress video · Video→MP3/WAV – hardware-accelerated (WebCodecs) with FFmpeg fallback
+**Audio:** WAV/FLAC/M4A/OGG/WMA→MP3 · WAV/FLAC→M4A · MP3/M4A→WAV
+**Compress & resize:** Compress image (quality or exact KB) · Resize image · Compress PDF · Compress audio
+**Archives:** Files/folder→ZIP (**ZIP64: no 4 GB or 65,535-file limit; huge jobs save straight to disk**) · RAR/7Z/TAR/GZ→ZIP
+**Data & web:** JSON→CSV · JSON→Excel · CSV→JSON · Excel→JSON · HTML→PDF · Markdown→PDF
+
+### Also built in
+- **Tool chaining** – after a conversion, “Continue with →” sends the result straight into the next tool (e.g. HEIC → JPG → compress to 100 KB → ZIP).
+- **हिन्दी / English** switch in the header (remembers the choice; Hindi is picked automatically for Hindi browsers).
+- **SEO** – every tool has its own pre-rendered page (title, description, canonical URL, structured data) and `sitemap.xml`.
+- **Strict security** – Content-Security-Policy without `unsafe-eval`, cross-origin isolation, no third-party scripts.
+
+### Measured accuracy (automated tests, real Chrome)
+| Check | Result |
+|---|---|
+| OCR word accuracy on a skewed, slightly blurred 200-DPI scan | 98.2 % (English 98.3 %, Hindi 97.8 %) |
+| Excel → CSV, 1,000,000 rows | byte-identical to the original CSV |
+| HEIC decode vs reference decoder | mean pixel difference < 2 / 255 |
+| PDF protect | AES-256 (V5 R6); wrong password rejected, right password opens |
+| PDF → Word exact layout | Word file rendered back to PDF and compared with the original: same page count and size, every word within ≈ 0.1 pt of its original position, pixel difference 0.2–2.3 % (anti-aliasing); passes the Office Open XML schema check |
+| PDF → Word tables | invoice, report and bank-statement tables rebuilt as real Word tables (empty cells, merged cells and right-aligned numbers kept), no false rows |
+| PDF compression (default mode) | 16.4 MB → 7.7 MB on a mixed-image test PDF; page appearance changes by 0.38 / 255 on average; CMYK images and transparency masks untouched; text stays selectable |
+| ZIP64 | 8.7 GB archive with 70,002 files streamed to disk; every CRC verified by Info-ZIP `unzip -t` and Python |
+| Passport photo | head sized to ICAO proportions from 68 face landmarks; tilted heads are levelled automatically |
+| Server PDF → Text (Poppler) | Hindi extracted perfectly (“यहाँ है।”) where browser extraction loses ligatures |
+
+## Deploy on Netlify (5 minutes)
+
+1. Put this folder in a GitHub repository.
+2. In Netlify, choose **Add new site → Import from Git** and pick the repository.
+   `netlify.toml` already sets the build command (`npm run build`) and the publish folder (`dist`).
+3. Deploy. Every tool gets its own URL, for example `/pdf-to-word` and `/compress-image`.
+
+`public/_headers` turns on cross-origin isolation (needed for the multi-threaded video engine), long-term caching and a Content-Security-Policy.
+
+### Deploy without Git
+
+```bash
+npm install
+npm run build
+```
+Then drag the `dist` folder onto **app.netlify.com/drop**.
+
+## Deploy on Vercel
+
+`vercel.json` (generated by `scripts/vercel-config.mjs` from `public/_headers`) gives Vercel the same security headers, caching and page routes as Netlify.
+
+1. Push this folder to GitHub.
+2. On vercel.com choose **Add New → Project**, import the repository and click **Deploy** (settings are read from `vercel.json`).
+
+Or from a terminal in this folder: `npx vercel --prod` (uploads the source and builds on Vercel).
+Do **not** upload the pre-built `dist` folder with the CLI on the Hobby plan – CLI uploads are limited to 100 MB there and `dist` is ~156 MB. Note: Vercel's free Hobby plan is for personal, non-commercial use.
+
+### Tests
+
+74 end-to-end tests drive the real interface in Chrome with real files of every format (`tests/fixtures`) and check the outputs. They also run automatically on GitHub for every push (`.github/workflows/test.yml`).
+
+```bash
+npm run build
+npm test                     # everything (~10 min, includes 1M-row spreadsheets and video)
+npm test -- ocr merge-pdf    # just some tools
+```
+`tests/serve.mjs` serves `dist/` with the exact Netlify headers, so tests run under the production security policy.
+
+### Settings after deploy
+Edit `config.js` in the deployed site (no rebuild needed): Office server URL, optional Sentry DSN or error-report URL (never sends file names or contents), hardware video on/off.
+
+### Run locally
+
+```bash
+npm install
+npm run dev        # http://localhost:5173
+npm run build && npm run preview   # production build on http://localhost:4173
+```
+
+## Optional: exact-layout Office server (LibreOffice)
+
+Full deployment guide (Google Cloud Run, Render, any VPS): `server/README.md`.
+
+By default, Word and PowerPoint files are rendered in the browser. Pages look right, but the PDF pages are images, and fonts that aren't installed on the visitor's device are replaced with similar ones.
+
+For **pixel-perfect PDFs with selectable text**, and support for old `.doc` / `.ppt` files, run the included Office server:
+
+```bash
+cd server
+docker build -t fileflux-office .
+docker run -p 8080:8080 -e ALLOWED_ORIGINS=https://your-site.netlify.app fileflux-office
+```
+
+Then set its URL in `public/config.js`:
+
+```js
+window.FILEFLUX_CONFIG = { officeServer: 'https://convert.your-domain.com' };
+```
+
+The server has zero npm dependencies. It gives every job its own LibreOffice profile, so jobs run in parallel safely. It queues work above the CPU count and enforces a size limit and timeout. To handle more load, run more containers behind a load balancer, for example on Google Cloud Run, Render, Fly.io or Railway. Only Word/PowerPoint→PDF uses it; every other tool stays 100% in the browser.
+
+## Honest limits
+
+- **Browser Word / PowerPoint → PDF** pages are high-resolution images, not selectable text. Very complex layouts (text boxes, SmartArt, unusual fonts) can differ slightly. Use the Office server for exact output.
+- **PDF → Word** always uses exact layout: every text line is placed in a positioned text frame at the exact spot, size, font and colour, over a picture of the page's graphics and images. It looks the same as the PDF and the text is editable, but long paragraphs don't re-flow when you add words. Text in fonts with a broken text map (some Hindi PDFs), rotated text and pattern-filled text stays inside the picture so it still looks exactly right. If a font used in the PDF isn't installed on the computer opening the .docx, Word substitutes a similar one; positions stay the same, but letter shapes can differ slightly. (The flowing-text and picture-only engines are still in `src/engines/pdf.js` as `layout: 'text' | 'image'` if you ever want to expose them again.)
+- **OCR** accuracy depends on the photo: sharp, straight, well-lit pages give ~98 %; handwriting is not supported.
+- **Video** uses the device's hardware encoder (WebCodecs) where the browser supports it – about 6× faster – and FFmpeg (WebAssembly) everywhere else, e.g. for AVI/WMV. H.264 sources convert to MP4 instantly without re-encoding.
+- **Background removal** uses the ISNet model (Apache-2.0, `models/`) through ONNX Runtime Web – WebGPU when the browser has it, otherwise multi-threaded WebAssembly. After the AI mask, an edge-aware guided filter snaps the cut to the real edges, stray bits of background are removed, and the edge colours are cleaned (colour decontamination), so no halo of the old background is left. The 47 MB model (stored as 3 parts in `models/`) downloads once per visitor and is then cached. Speed: about 1–2 s per photo with a GPU, about 5–8 s on a 2-core laptop without one. Very fine hair on a busy background can still be slightly soft. To serve the model from a CDN instead of your own site, set `bgModelUrl` in `public/config.js`.
+- **Stronger PDF compression with Ghostscript** was deliberately not added: Ghostscript is AGPL-licensed, which would force the whole website to be open-sourced. CMYK and special-colour images are therefore kept untouched (exact colours) instead of being converted.
+- **SheetJS** (used only for old .xls/.xlsb/.ods and "as shown in Excel" values) is installed from npm at 0.18.5. SheetJS publishes newer versions only on its own site; to upgrade run `npm i https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz` (same API).
+- Not verifiable from the build environment: testing on real iPhone/Safari, Firefox and opening outputs in Microsoft Office itself – please do a quick manual check after deploying.
+- Each browser has its own memory limit. Very large files (several GB) need a desktop computer rather than a phone.
+
+## Project structure
+
+```
+index.html              page shell + SEO meta
+src/main.js             router, home page, tool page UI
+src/tools.js            registry of all 41 tools and their options
+src/i18n.js             English / हिन्दी interface text
+src/styles.css          design system (light + dark)
+src/engines/fastsheet.js  streaming CSV / XLSX / JSON engine + ZIP writer
+src/engines/data.js     worker pool, parallel CSV→XLSX
+src/engines/image.js    decode (HEIC/TIFF/…), encode, Lanczos resize, SVG tracing
+src/engines/pdf.js      PDF→image/text/Word, images→PDF, compress PDF
+src/engines/office.js   Word/PPT/HTML/Markdown→PDF, server mode
+src/engines/media.js    FFmpeg (WebAssembly) video & audio
+src/engines/archive.js  ZIP creation, RAR/7Z→ZIP (libarchive)
+src/engines/ocr.js      Tesseract OCR (English + Hindi)
+src/engines/pdftools.js merge, split, rotate, watermark, page numbers, protect, unlock
+scripts/prerender.mjs   SEO pages + sitemap
+tests/                  end-to-end tests, fixtures, Netlify-like server
+src/workers/            data + tracing workers
+server/                 optional LibreOffice server (Dockerfile)
+public/_headers         Netlify headers (COOP/COEP, CSP, caching)
+```
+
+---
+Need bulk conversions, report pipelines, Excel/Google Sheets automation sheets or workflow bots? **Email praveenk20104@gmail.com** · Portfolio: https://praveenjha.netlify.app/

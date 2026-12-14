@@ -1,0 +1,18 @@
+# Runs the full FileFlux browser test suite on every push / pull request.
+name: FileFlux tests
+on: [push, pull_request]
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run build
+      - run: npm test
+        env: { CHROME_PATH: /usr/bin/google-chrome }
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with: { name: test-output, path: tests/output }

@@ -1,0 +1,7 @@
+id;name;city;pin;amount;note;phone;date
+1;Praveen Kumar;पटना;0800001;1234.50;"He said ""hello"", then left";919876543210123;2026-01-05
+2;"Asha ; Rao";Mumbai;400001;-99;"Line1
+Line2";+91 98765 43210;05/02/2026
+3;<b>tag</b> & co;Delhi;110001;1e3;  spaced  ;12345678901234567890;2026-03-01
+4;;Chennai;600001;007;₹ 500;;
+5;Ünïcödé 😀;Kolkata;700001;3.14159265358979;tab	here;9.5;1/1/1900

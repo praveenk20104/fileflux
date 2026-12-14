@@ -1,0 +1,6 @@
+node_modules
+dist
+public/vendor
+tests/output
+tests/fixtures/big.csv
+.DS_Store

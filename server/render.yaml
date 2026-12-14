@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: fileflux-office
+    runtime: docker
+    rootDir: server
+    plan: standard
+    healthCheckPath: /health
+    envVars:
+      - key: ALLOWED_ORIGINS
+        value: https://YOUR-SITE.netlify.app
+      - key: CONCURRENCY
+        value: "2"

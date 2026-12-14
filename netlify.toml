@@ -1,0 +1,12 @@
+[build]
+  command = "npm run build"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "22"
+
+# Single-page app: every tool has its own URL (/pdf-to-word, /compress-image ...)
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
