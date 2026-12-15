@@ -105,8 +105,7 @@ function render() {
   applyStatic();
   const id = decodeURIComponent(location.pathname.replace(/^\/+|\/+$/g, ''));
   window.scrollTo(0, 0);
-  if (id === 'scan-files') renderScan();
-  else if (id && toolById[id]) (toolById[id].custom ? renderCustom(toolById[id]) : renderTool(toolById[id]));
+  if (id && toolById[id]) (toolById[id].custom ? renderCustom(toolById[id]) : renderTool(toolById[id]));
   else renderHome();
   if (location.hash) { const el = document.getElementById(location.hash.slice(1)); if (el) setTimeout(() => el.scrollIntoView(), 30); }
 }
@@ -175,15 +174,6 @@ function renderHome() {
       <div class="popular">${POPULAR.map((id) => toolById[id]).filter(Boolean).map((t) => `<a class="pcard k-${t.cat}" href="/${t.id}" data-link>${pills(t)}<b>${esc(toolTitle(t))}</b><span class="pc-d">${esc(toolDesc(t))}</span></a>`).join('')}</div>
     </div>
   </section>
-
-  <section class="section"><div class="wrap">
-    <a class="scan-promo" href="/scan-files" data-link style="text-decoration:none">
-      <div><h2>${tr('New: Scan Files – read & translate any document')}</h2>
-      <p>${tr('Upload a photo or PDF. FileFlux reads it, detects its language and translates it into the language you choose – Hindi, Bengali, Tamil, Urdu, Santali, Bhojpuri and 64 more. Download as Word, PDF or text.')}</p>
-      <div class="langs">${['हिन्दी', 'বাংলা', 'தமிழ்', 'తెలుగు', 'मराठी', 'ગુજરાતી', 'ಕನ್ನಡ', 'മലയാളം', 'ਪੰਜਾਬੀ', 'ଓଡ଼ିଆ', 'اردو', 'ᱥᱟᱱᱛᱟᱲᱤ', 'English', '中文', 'Español', 'العربية'].map((x) => `<span>${x}</span>`).join('')}<span>+54</span></div></div>
-      <span class="btn btn-primary">${tr('Open Scan Files')}</span>
-    </a>
-  </div></section>
 
   <section class="section cats-sec" id="tools">
     <div class="wrap">
@@ -598,16 +588,6 @@ function renderCustom(t) {
   const load = { sign: () => import('./sign/sign.js') }[t.custom];
   load().then((m) => { if (host.isConnected) m.mount(host, { t, tr, toast, esc, dropTarget, files: handed ? [...handed] : [], setBusy: (v) => { busy = v; } }); })
     .catch((e) => { host.innerHTML = `<p class="boot">${esc(niceError(e))}</p>`; report(e, t.id); });
-}
-
-/* ================= SCAN FILES (scan → detect language → translate, with dashboard) ================= */
-function renderScan() {
-  setMeta(tr('Scan Files – read & translate any document into 70 languages | FileFlux'), 'Upload a photo or PDF: FileFlux reads it, detects the language and translates it into Hindi, English, Tamil, Bengali and 60+ more languages. Download as Word, PDF or text and keep every scan in your dashboard.');
-  app.innerHTML = `<div id="custom"><p class="boot">${tr('Loading…')}</p></div>${automationBand()}`;
-  const host = $('#custom');
-  const handed = pendingFiles; pendingFiles = null;
-  import('./scan/scan.js').then((m) => { if (host.isConnected) m.mount(host, { tr, toast, esc, dropTarget, files: handed ? [...handed] : [], setBusy: (v) => { busy = v; }, getLang }); })
-    .catch((e) => { host.innerHTML = `<p class="boot">${esc(niceError(e))}</p>`; report(e, 'scan-files'); });
 }
 
 function actionLabel(t) {

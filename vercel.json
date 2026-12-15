@@ -4,11 +4,6 @@
   "installCommand": "npm ci",
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
-  "functions": {
-    "api/scan.js": {
-      "maxDuration": 300
-    }
-  },
   "headers": [
     {
       "source": "/(.*)",
@@ -260,11 +255,7 @@
       "destination": "/markdown-to-pdf/index.html"
     },
     {
-      "source": "/scan-files",
-      "destination": "/scan-files/index.html"
-    },
-    {
-      "source": "/((?!assets/|vendor/|api/).*)",
+      "source": "/((?!assets/|vendor/).*)",
       "destination": "/index.html"
     }
   ]

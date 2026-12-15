@@ -42,16 +42,7 @@ for (const t of TOOLS) {
   }));
 }
 
-// Scan Files (its own section, not a tool card)
-mkdirSync('dist/scan-files', { recursive: true });
-writeFileSync('dist/scan-files/index.html', page({
-  path: '/scan-files', title: 'Scan Files – read & translate any document into 70 languages | FileFlux',
-  desc: 'Upload a photo or PDF: FileFlux reads it, detects the language and translates it into Hindi, English, Bengali, Tamil, Telugu, Marathi, Urdu, Santali and 60+ more languages. Download as Word, PDF or text.',
-  body: '<h1>Scan Files – read &amp; translate any document</h1><p>Upload a photo or PDF in any language. FileFlux reads it, detects the language and translates it into the language you choose.</p><p>Loading…</p>',
-  ld: { '@context': 'https://schema.org', '@type': 'WebApplication', name: 'Scan Files – FileFlux', url: `${SITE}/scan-files`, applicationCategory: 'UtilitiesApplication', operatingSystem: 'Any (web browser)', offers: { '@type': 'Offer', price: '0', priceCurrency: 'INR' }, author: AUTHOR },
-}));
-
 const today = new Date().toISOString().slice(0, 10);
-writeFileSync('dist/sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${['', 'scan-files', ...TOOLS.map((t) => t.id)].map((p) => `  <url><loc>${SITE}/${p}</loc><lastmod>${today}</lastmod><priority>${p ? '0.8' : '1.0'}</priority></url>`).join('\n')}\n</urlset>\n`);
+writeFileSync('dist/sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${['', ...TOOLS.map((t) => t.id)].map((p) => `  <url><loc>${SITE}/${p}</loc><lastmod>${today}</lastmod><priority>${p ? '0.8' : '1.0'}</priority></url>`).join('\n')}\n</urlset>\n`);
 writeFileSync('dist/robots.txt', `User-agent: *\nAllow: /\nSitemap: ${SITE}/sitemap.xml\n`);
 console.log(`prerendered ${TOOLS.length} tool pages + sitemap for ${SITE}`);

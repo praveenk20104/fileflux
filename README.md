@@ -24,7 +24,7 @@ Measured in headless Chrome on a **2-core cloud VM**. A normal 4–8 core laptop
 
 Files over Excel's 1,048,576-row limit are automatically split across extra sheets, with the header repeated on each.
 
-## The 50 tools + Scan Files
+## The 50 tools
 
 **1-click recipes:** Photo for online form (any photo → JPG under your KB limit) · iPhone photos → JPG ZIP · Scans → small PDF · PDFs → one numbered, compressed PDF · Video for WhatsApp
 **Documents & Office:** Word→PDF · **PDF→Excel / CSV (new)** · PDF→Word (**exact layout: looks identical to the PDF, with editable text**; OCR for scans) · PDF→JPG/PNG · JPG/PNG→PDF · PowerPoint→PDF · Excel→CSV · CSV→Excel · Word/PDF→Text · OCR – image/scan to text (English + Hindi)
@@ -52,50 +52,6 @@ Files over Excel's 1,048,576-row limit are automatically split across extra shee
 - Photo clean-up: lighting and shadows are flattened, paper colour removed, ruled lines / dust / specks removed, ink gets one even colour (own colour, blue or black), cropped and transparent – so on the PDF only the ink shows and the page background stays exactly as it was.
 - Place any number of signatures, any number of times, on any page; drag, resize, duplicate, “same spot on every page”.
 - The PDF is not re-rendered: signatures are added on top as high-resolution transparent images at the exact position shown (rotated and cropped pages handled). Password-protected PDFs are supported.
-
-**Scan Files** (`/scan-files`, `src/scan/`, `server/scan-core.mjs`)
-- Upload photos or PDFs → the text is read → its language is detected → it is translated into one of 70 languages
-  (Assamese, Bengali, Bodo, Dogri, Gujarati, Hindi, Kannada, Kashmiri, Konkani, Maithili, Malayalam, Manipuri, Marathi, Nepali, Odia, Punjabi, Sanskrit, Santali, Sindhi, Tamil, Telugu, Urdu, Angika, Awadhi, Bhili, Bhojpuri, Braj, Bundeli, Chakma, Chhattisgarhi, Garhwali, Gondi, Haryanvi, Ho, Khasi, Kodava, Kokborok, Kumaoni, Kurukh, Ladakhi, Lepcha, Limbu, Magahi, Marwari, Mizo, Mundari, Newari, Pahari, Rajasthani, Sikkimese, Sora, Tulu, English, Mandarin Chinese, Spanish, Arabic, Portuguese, Russian, Japanese, Turkish, Vietnamese, Korean, Indonesian, German, French, Javanese, Persian, Italian, Hausa).
-- Reading: PDFs with selectable text are read exactly on the device (tables kept). Scans and photos are read by AI vision (every script, incl. Ol Chiki, Meitei Mayek, Chakma, Lepcha, Limbu) – or, if the visitor prefers, on the device (English & Hindi).
-- Translation: Claude (default) with an optional second “expert review” pass that compares the translation with the original and fixes errors; optionally Google Cloud Translation for languages it supports.
-- Download: Word (.docx, editable, right-to-left for Urdu/Sindhi/Kashmiri/Arabic/Persian), PDF (every script shaped correctly, Noto fonts bundled), text, a two-column “both languages” Word file, and the original text.
-- Dashboard: every scan is kept in the visitor's own browser (IndexedDB) – open, compare side by side, translate into more languages, download again, delete.
-
-#### Turning on Scan Files (the translation service)
-Reading scans in every script and translating 70 languages needs large AI models, so Scan Files uses a small serverless function
-that holds your API key (the key must never be in the website itself). The function is already included for each host:
-
-| Host | File | What to do |
-|---|---|---|
-| Cloudflare Pages | `functions/api/scan.js` | Pages project → Settings → Environment variables → add `ANTHROPIC_API_KEY` (as a secret) → redeploy |
-| Netlify | `netlify/functions/scan.mjs` (routed in `netlify.toml`) | Site configuration → Environment variables → add `ANTHROPIC_API_KEY` → redeploy |
-| Vercel | `api/scan.js` | Project → Settings → Environment Variables → add `ANTHROPIC_API_KEY` → redeploy |
-| Anywhere else | `server/scan-server.mjs` (+ `server/Dockerfile.scan`) | run it (Docker, Cloud Run, Render, VPS) and set `scanApi` in `public/config.js` to its URL |
-
-Hosting note: Cloudflare Pages (recommended) and Vercel let the function run long enough for big pages. Netlify stops functions after
-10 seconds (26 s if raised) – fine for short documents, but for long pages use Cloudflare/Vercel, run `server/scan-server.mjs`, or set a faster
-model (`ANTHROPIC_MODEL=claude-sonnet-5-5`).
-
-Get an API key at console.anthropic.com. Optional settings (same place):
-`ANTHROPIC_MODEL` (default `claude-opus-5-5`, the most accurate; `claude-sonnet-5-5` costs less), `ANTHROPIC_REVIEW_MODEL`,
-`GOOGLE_TRANSLATE_KEY` + `TRANSLATE_ENGINE=auto` (use Google where it supports both languages, Claude elsewhere),
-`ALLOWED_ORIGINS` (your site's address), `SCAN_ACCESS_CODE` (visitors must enter a code – protects your budget). Set a monthly spend limit in the
-Anthropic console. Locally: put `ANTHROPIC_API_KEY=...` in a `.env` file and run `npm run dev`; `SCAN_MOCK=1` runs without any key (test answers).
-
-**Without the API key it still translates.** If the service is not set up (or is unreachable), Scan Files automatically translates
-on the visitor's own device with the browser's built-in translator (Chrome / Edge on computers, Chrome on Android – free, private, no key):
-Hindi, Bengali, Marathi, Tamil, Telugu, Kannada, English, Chinese, Spanish, Arabic, Portuguese, Russian, Japanese, Turkish, Vietnamese,
-Korean, Indonesian, German, French and Italian (other pairs go via English). The first time, the browser downloads a language pack after
-a click. The other languages, and AI reading of scanned pages, need the service – the page says so clearly instead of failing silently.
-The AI service gives clearly better translations; the on-device translator is a free fallback.
-
-Privacy: the function stores and logs nothing. PDFs with selectable text never leave the device – only their text is sent for translation.
-Scanned pages are sent as images only when “AI reading” is chosen. The dashboard lives only in the visitor's browser.
-
-**About accuracy.** No machine reading or translation is 100 % accurate for every document. FileFlux uses the most accurate approach available
-(exact PDF text where it exists, a frontier AI model for scans, a second review pass) and always shows the original next to the translation, so
-important documents (legal, medical, financial) can be checked. Languages with few written resources (e.g. Ho, Sora, Kurukh, Gondi, Bhili,
-Lepcha, Limbu, Sikkimese) are translated less reliably than the major languages – have a native speaker check those.
 
 ### Also built in
 - **Tool chaining** – after a conversion, “Continue with →” sends the result straight into the next tool (e.g. HEIC → JPG → compress to 100 KB → ZIP).
@@ -162,10 +118,8 @@ Do **not** upload the pre-built `dist` folder with the CLI on the Hobby plan –
 
 ### Tests
 
-`npm test` runs the end-to-end tests below; three more test scripts cover the new features:
-`node tests/sign.test.mjs` (signature position on rotated / cropped / landscape pages, measured with Poppler),
-`node tests/scan.test.mjs` (Scan Files flow; the service runs in test mode unless `ANTHROPIC_API_KEY` is set),
-`node tests/scan-nokey.test.mjs` (a site without the API key: on-device translation, clear messages, no endless waiting).
+`npm test` runs the end-to-end tests below; one more test script covers Sign PDF:
+`node tests/sign.test.mjs` (signature position on rotated / cropped / landscape pages, measured with Poppler).
 PDF → Excel accuracy on the test PDFs (`tests/fixtures/pdf_excel_truth.json`): 493 / 493 cells on text PDFs (ruled 2-page statement, borderless report,
 merged headers), 262 / 264 cells on the scanned versions.
 
