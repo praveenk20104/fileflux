@@ -140,6 +140,13 @@ Object.assign(HI, {
   'Delete': 'मिटाएँ', 'Close': 'बंद करें', 'Preparing…': 'तैयार हो रहा है…', 'Copied.': 'कॉपी हो गया।', 'already in this language': 'पहले से इसी भाषा में', 'review fixes': 'जाँच में सुधार',
   'Delete this scan from this device?': 'यह स्कैन इस डिवाइस से मिटाएँ?', 'Delete all saved scans from this device?': 'इस डिवाइस से सभी सेव स्कैन मिटाएँ?',
   'Some files were skipped – use photos or PDFs.': 'कुछ फ़ाइलें छोड़ दी गईं – फ़ोटो या PDF चुनें।', 'Remove': 'हटाएँ', 'Starting…': 'शुरू हो रहा है…',
+  'Not translated yet.': 'अभी अनुवाद नहीं हुआ।', 'AI service needed': 'AI सेवा चाहिए', 'Translating on this device': 'इसी डिवाइस पर अनुवाद हो रहा है',
+  'AI service unavailable – translating on this device…': 'AI सेवा उपलब्ध नहीं – इसी डिवाइस पर अनुवाद हो रहा है…',
+  'Translating on this device with your browser’s built-in translator (free, private):': 'आपके ब्राउज़र के अपने अनुवादक से इसी डिवाइस पर अनुवाद (मुफ़्त, निजी):',
+  'The other languages and AI reading of scans need the AI translation service, which the site owner has not switched on yet.': 'बाक़ी भाषाओं और स्कैन को AI से पढ़ने के लिए AI अनुवाद सेवा चाहिए, जिसे साइट मालिक ने अभी चालू नहीं किया है।',
+  'Your browser can translate on this device between': 'आपका ब्राउज़र इसी डिवाइस पर इन भाषाओं में अनुवाद कर सकता है:',
+  'needs the AI translation service, which the site owner has not switched on yet.': 'के लिए AI अनुवाद सेवा चाहिए, जिसे साइट मालिक ने अभी चालू नहीं किया है।',
+  'The language of this document could not be detected – choose it under “Language of the document” and try again.': 'इस दस्तावेज़ की भाषा पहचानी नहीं जा सकी – “दस्तावेज़ की भाषा” में चुनकर फिर कोशिश करें।',
   // Sign PDF
   'Choose a PDF': 'PDF चुनें', 'Drop a PDF here': 'PDF यहाँ छोड़ें', 'Choose PDF': 'PDF चुनें',
   'Then add your signature, initials, date or text – as many as you need, on any page.': 'फिर अपना हस्ताक्षर, इनिशियल, तारीख़ या टेक्स्ट जोड़ें – जितने चाहें, किसी भी पेज पर।',

@@ -477,3 +477,7 @@ p{margin:0}
 .nav a.nav-scan{color:var(--on-navy);border:1px solid #2f6b84}
 @media(max-width:760px){.nav a.nav-scan{display:inline-block;padding:8px 10px;font-size:14px}}
 @media(max-width:440px){.brand-txt{display:none}.nav{gap:2px}.nav a.cta{padding:8px 9px;font-size:13.5px}.nav .lang{padding:8px 9px}}
+
+.sc-none{display:grid;place-items:center;text-align:center}
+.sc-nomsg{display:grid;gap:12px;justify-items:center;max-width:46ch;font-size:16px;line-height:1.55}
+.sc-nomsg p{margin:0}

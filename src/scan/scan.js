@@ -5,6 +5,7 @@
 import { LANGUAGES, findLang } from './languages.js';
 import { baseName, downloadBlob, formatBytes, UserError } from '../engines/util.js';
 import { makeCanvas } from '../engines/image.js';
+import * as Local from './local.js';
 
 const API = () => (window.FILEFLUX_CONFIG || {}).scanApi || '/api/scan';
 const CODE_KEY = 'ff-scan-code', TARGET_KEY = 'ff-scan-target', OPT_KEY = 'ff-scan-opts';
@@ -143,7 +144,11 @@ export function mount(host, ctx) {
     catch (e) { svc = { ok: false, error: e.message }; }
     if (!host.isConnected) return;
     if (svc.ok && svc.ready) el.innerHTML = `${tr('Pages are read and translated by a secure AI service. Nothing is stored there; your scans stay in this browser.')}${svc.engine === 'mock' ? ' <b>(test mode)</b>' : ''}`;
-    else { el.classList.add('warn'); el.textContent = tr('Translation is not available on this website right now (the site owner has not connected the translation service yet). You can still read PDFs with text and English/Hindi scans on this device.'); }
+    else if (Local.hasBrowserTranslator()) {
+      el.classList.add('warn');
+      el.textContent = `${tr('Translating on this device with your browser’s built-in translator (free, private):')} ${LOCAL_LIST()}. ${tr('The other languages and AI reading of scans need the AI translation service, which the site owner has not switched on yet.')}`;
+      host.querySelectorAll('#scTarget option').forEach((o) => { if (!Local.browserCode(o.value)) o.textContent += ' · ' + tr('AI service needed'); });
+    } else { el.classList.add('warn'); el.textContent = noLocalMsg(null, null); }
   })();
 
   /* ---------------- reading ---------------- */
@@ -200,11 +205,35 @@ export function mount(host, ctx) {
     if (votes.size) { const [code] = [...votes].sort((a, b) => b[1] - a[1])[0]; const conf = pages.filter((p) => p.lang === code).reduce((a, p) => Math.max(a, p.conf || 0), 0); return { code, conf, how: 'ai' }; }
     const text = pages.map((p) => p.md).join('\n\n').slice(0, 3000);
     if (!text.trim()) return { code: null, conf: 0 };
-    const r = await api({ action: 'detect', text });
-    return { code: r.language, conf: r.confidence, how: 'ai' };
+    if (svcReady()) { try { const r = await api({ action: 'detect', text }); return { code: r.language, conf: r.confidence, how: 'ai' }; } catch (e) { if (!(e instanceof ServiceError)) throw e; } }
+    return Local.localDetect(text); // no AI service: detect on this device
+  }
+  const svcReady = () => !!(svc && svc.ok && svc.ready);
+  const LOCAL_LIST = () => Local.browserLanguages().filter((c) => c !== 'en-IN').map((c) => findLang(c).name).join(', ');
+  function noLocalMsg(src, tgt) {
+    if (!Local.hasBrowserTranslator()) return tr('Translation is not switched on for this website, and this browser has no built-in translator. Open this page in Google Chrome or Microsoft Edge on a computer (or Chrome on Android) to translate on your device – or the site owner can switch on the AI translation service.');
+    const bad = [src, tgt].map(findLang).filter((l) => l && !Local.browserCode(l.code)).map((l) => l.name);
+    return `${tr('Your browser can translate on this device between')} ${LOCAL_LIST()}. ${bad.join(' / ')} ${tr('needs the AI translation service, which the site owner has not switched on yet.')}`;
+  }
+  /* AI service when it is set up; otherwise (or if it fails) the browser's own on-device translator */
+  async function translatePages(orig, src, tgt, onP) {
+    if (svcReady()) {
+      try { return await serverPages(orig, src, tgt, onP); }
+      catch (e) { if (!(e instanceof ServiceError) || !src || (await Local.localRoute(src, tgt)) === 'no') throw e; onP?.(tr('AI service unavailable – translating on this device…'), 0.45); }
+    }
+    if (!src) throw new ServiceError(tr('The language of this document could not be detected – choose it under “Language of the document” and try again.'));
+    const route = await Local.localRoute(src, tgt);
+    if (route === 'no') throw new ServiceError(noLocalMsg(src, tgt));
+    const out = [];
+    for (let i = 0; i < orig.length; i++) {
+      try { out.push(await Local.localTranslateMd(orig[i], src, tgt, (m) => onP?.(m))); }
+      catch (e) { const err = new ServiceError(e instanceof Local.NeedsClick ? e.message : tr('The browser translator stopped: ') + (e.message || e)); err.needsClick = e instanceof Local.NeedsClick; throw err; }
+      onP?.(`${tr('Translating on this device')} – ${i + 1}/${orig.length} ${tr(orig.length === 1 ? 'page' : 'pages')}`, 0.45 + 0.55 * (i + 1) / orig.length);
+    }
+    return { pages: out, engine: route === 'pivot' ? 'on-device translator (via English)' : 'on-device translator', corrections: 0, local: true };
   }
   const sameLang = (a, b) => { const x = findLang(a), y = findLang(b); return !!x && !!y && (x.code === y.code || (x.google && x.google === y.google && x.google === 'en')); };
-  async function translatePages(orig, src, tgt, onP) {
+  async function serverPages(orig, src, tgt, onP) {
     const out = new Array(orig.length); let done = 0, corrections = 0, engine = '';
     // long pages are split at paragraph boundaries so nothing is cut off
     const chunks = (md) => { const parts = md.split(/\n{2,}/); const out2 = []; let cur = ''; for (const p of parts) { if (cur && (cur + '\n\n' + p).length > 6000) { out2.push(cur); cur = p; } else cur = cur ? cur + '\n\n' + p : p; } if (cur) out2.push(cur); return out2; };
@@ -234,6 +263,7 @@ export function mount(host, ctx) {
 
   goBtn.addEventListener('click', async () => {
     if (!files.length || busy) return;
+    if (!svcReady()) { if (opts.source !== 'auto') Local.warmUp(opts.source, opts.target); else if (Local.browserCode(opts.target) !== 'en') Local.warmUp('en', opts.target); }
     busy = true; setBusy(true); goBtn.disabled = true; goBtn.textContent = tr('Working…');
     $('#scOpts').querySelectorAll('select,input').forEach((x) => (x.disabled = true));
     const tgt = opts.target; let lastId = null, okCount = 0;
@@ -251,7 +281,7 @@ export function mount(host, ctx) {
         if (src.code && sameLang(src.code, tgt)) rec.translations[tgt] = { pages: rec.orig.slice(), engine: 'same language', created: Date.now(), same: true };
         else {
           try { const t = await translatePages(rec.orig, src.code, tgt, onP); rec.translations[tgt] = { ...t, created: Date.now() }; }
-          catch (e) { if (!(e instanceof ServiceError)) throw e; rec.error = e.message; rec.current = null; }
+          catch (e) { if (!(e instanceof ServiceError)) throw e; rec.error = e.message; rec.needsClick = !!e.needsClick; rec.wanted = tgt; rec.current = null; }
         }
         await DB.put(rec); lastId = rec.id; okCount++;
         const l = findLang(src.code);
@@ -301,23 +331,24 @@ export function mount(host, ctx) {
     await Promise.all([loadFont(so, r.orig[page]), tr0 ? loadFont(st, tr0.pages[page]) : null]);
     const conf = r.source.conf && r.source.how !== 'chosen' ? ` · ${Math.round(r.source.conf * 100)}%` : '';
     const how = r.source.how === 'chosen' ? tr('chosen') : tr('detected');
+    const wanted = r.wanted || ls.get(TARGET_KEY) || 'hi';
     const nm = (l) => (l.native === l.name ? esc(l.name) : `${esc(l.name)} – <bdi>${esc(l.native)}</bdi>`);
     view.innerHTML = `<div class="sc-v">
       <div class="sc-vh"><div><h2 id="scVT">${esc(r.name)}</h2><p class="muted">${s ? nm(s) : esc(tr("Unknown language"))} <small>(${how}${conf})</small> → <b>${t ? nm(t) : esc(tr("not translated"))}</b> · ${n} ${tr(n === 1 ? 'page' : 'pages')}${tr0 && tr0.engine ? ` · ${esc(tr0.same ? tr('already in this language') : tr0.engine)}` : ''}${tr0 && tr0.corrections ? ` · ${tr0.corrections} ${tr('review fixes')}` : ''}</p></div><button type="button" class="ib" data-x aria-label="${esc(tr('Close'))}">✕</button></div>
-      ${r.error ? `<p class="notice warn">${esc(r.error)}</p>` : ''}
       <div class="sc-vbar">
         <div class="sc-mode" role="tablist">${[['both', tr('Side by side')], ['trans', tr('Translation')], ['orig', tr('Original')]].map(([m, l]) => `<button type="button" role="tab" data-mode="${m}" aria-selected="${m === mode}">${l}</button>`).join('')}</div>
         ${n > 1 ? `<div class="sc-pg"><button type="button" class="ib" data-pg="-1" ${page === 0 ? 'disabled' : ''} aria-label="${esc(tr('Previous page'))}">‹</button><span>${tr('Page')} ${page + 1} / ${n}</span><button type="button" class="ib" data-pg="1" ${page === n - 1 ? 'disabled' : ''} aria-label="${esc(tr('Next page'))}">›</button></div>` : ''}
       </div>
-      <div class="sc-body mode-${tr0 ? mode : 'orig'}">
+      <div class="sc-body mode-${mode}">
         <article class="sc-col sc-o" lang="${esc(s?.code || '')}" dir="${s?.dir || 'auto'}" style="font-family:${esc(cssFont(so))}"><h3>${tr('Original')}${r.from[page] ? ` <small>· ${esc({ text: tr('exact PDF text'), ai: tr('read by AI'), ocr: tr('read on device') }[r.from[page]] || '')}</small>` : ''}</h3><div class="sc-md">${await md2html(r.orig[page])}</div></article>
-        ${tr0 ? `<article class="sc-col sc-t" lang="${esc(t.code)}" dir="${t.dir}" style="font-family:${esc(cssFont(st))}"><h3>${esc(t.name)}</h3><div class="sc-md">${await md2html(tr0.pages[page])}</div></article>` : ''}
+        ${tr0 ? `<article class="sc-col sc-t" lang="${esc(t.code)}" dir="${t.dir}" style="font-family:${esc(cssFont(st))}"><h3>${esc(t.name)}</h3><div class="sc-md">${await md2html(tr0.pages[page])}</div></article>`
+    : `<article class="sc-col sc-t sc-none"><h3>${tr('Translation')}</h3><div class="sc-nomsg"><p><b>${tr('Not translated yet.')}</b></p>${r.error ? `<p>${esc(r.error)}</p>` : ''}<button type="button" class="btn btn-primary" data-now>${tr('Translate into')} ${esc(findLang(wanted)?.name || '')}</button></div></article>`}
       </div>
       <div class="sc-vf">
         <div class="sc-dl">${tr0 ? `<b>${tr('Download')}</b>
           <button type="button" class="btn btn-primary" data-dl="docx">Word</button><button type="button" class="btn btn-ghost" data-dl="pdf">PDF</button><button type="button" class="btn btn-ghost" data-dl="txt">${tr('Text')}</button><button type="button" class="btn btn-ghost" data-dl="bi">${tr('Both languages (Word)')}</button><button type="button" class="chip" data-copy>${tr('Copy translation')}</button>` : ''}
           <button type="button" class="chip" data-dl="orig">${tr('Original text')}</button></div>
-        <div class="sc-more"><label for="scAgain">${tr('Translate into another language')}</label><select id="scAgain">${langOptions(tcode && tcode !== 'en' ? 'en' : 'hi', false)}</select><button type="button" class="btn btn-ink" data-again>${tr('Translate')}</button>
+        <div class="sc-more"><label for="scAgain">${tr('Translate into another language')}</label><select id="scAgain">${langOptions(tr0 ? (tcode !== 'en' ? 'en' : 'hi') : wanted, false)}</select><button type="button" class="btn btn-ink" data-again>${tr('Translate')}</button>
           ${Object.keys(r.translations).length > 1 ? `<span class="sc-have">${tr('Ready')}: ${Object.keys(r.translations).map((c) => `<button type="button" class="chip${c === tcode ? ' on' : ''}" data-use="${c}">${esc(findLang(c)?.name || c)}</button>`).join('')}</span>` : ''}
           <button type="button" class="btn btn-ghost sc-del" data-del>${tr('Delete')}</button></div>
       </div></div>`;
@@ -343,15 +374,20 @@ export function mount(host, ctx) {
       } catch (e) { console.error(e); toast(e.message || String(e)); }
       finally { b.disabled = false; b.textContent = old; }
     }));
+    view.querySelector('[data-now]')?.addEventListener('click', () => { view.querySelector('#scAgain').value = wanted; view.querySelector('[data-again]').click(); });
     view.querySelector('[data-again]').addEventListener('click', async (e) => {
       const code = view.querySelector('#scAgain').value; const btn = e.currentTarget;
+      if (!svcReady() && r.source.code) Local.warmUp(r.source.code, code, (m) => { btn.textContent = m; }); // language packs download only right after a click
       if (r.translations[code]) { r.current = code; await DB.put(r); drawDash(); openView(id, page, mode); return; }
       btn.disabled = true; setBusy(true);
       try {
         if (r.source.code && sameLang(r.source.code, code)) r.translations[code] = { pages: r.orig.slice(), engine: 'same language', created: Date.now(), same: true };
         else { const t2 = await translatePages(r.orig, r.source.code, code, (m) => { btn.textContent = m; }); r.translations[code] = { ...t2, created: Date.now() }; }
         r.current = code; delete r.error; await DB.put(r); drawDash(); openView(id, page, mode);
-      } catch (err) { toast(err.message || String(err)); btn.disabled = false; btn.textContent = tr('Translate'); }
+      } catch (err) {
+        r.error = err.message || String(err); r.wanted = code; await DB.put(r);
+        if (!r.current) openView(id, page, mode); else { toast(r.error); btn.disabled = false; btn.textContent = tr('Translate'); }
+      }
       finally { setBusy(false); }
     });
   }

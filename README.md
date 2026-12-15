@@ -82,6 +82,13 @@ Get an API key at console.anthropic.com. Optional settings (same place):
 `ALLOWED_ORIGINS` (your site's address), `SCAN_ACCESS_CODE` (visitors must enter a code – protects your budget). Set a monthly spend limit in the
 Anthropic console. Locally: put `ANTHROPIC_API_KEY=...` in a `.env` file and run `npm run dev`; `SCAN_MOCK=1` runs without any key (test answers).
 
+**Without the API key it still translates.** If the service is not set up (or is unreachable), Scan Files automatically translates
+on the visitor's own device with the browser's built-in translator (Chrome / Edge on computers, Chrome on Android – free, private, no key):
+Hindi, Bengali, Marathi, Tamil, Telugu, Kannada, English, Chinese, Spanish, Arabic, Portuguese, Russian, Japanese, Turkish, Vietnamese,
+Korean, Indonesian, German, French and Italian (other pairs go via English). The first time, the browser downloads a language pack after
+a click. The other languages, and AI reading of scanned pages, need the service – the page says so clearly instead of failing silently.
+The AI service gives clearly better translations; the on-device translator is a free fallback.
+
 Privacy: the function stores and logs nothing. PDFs with selectable text never leave the device – only their text is sent for translation.
 Scanned pages are sent as images only when “AI reading” is chosen. The dashboard lives only in the visitor's browser.
 
@@ -157,7 +164,8 @@ Do **not** upload the pre-built `dist` folder with the CLI on the Hobby plan –
 
 `npm test` runs the end-to-end tests below; three more test scripts cover the new features:
 `node tests/sign.test.mjs` (signature position on rotated / cropped / landscape pages, measured with Poppler),
-`node tests/scan.test.mjs` (Scan Files flow; the service runs in test mode unless `ANTHROPIC_API_KEY` is set).
+`node tests/scan.test.mjs` (Scan Files flow; the service runs in test mode unless `ANTHROPIC_API_KEY` is set),
+`node tests/scan-nokey.test.mjs` (a site without the API key: on-device translation, clear messages, no endless waiting).
 PDF → Excel accuracy on the test PDFs (`tests/fixtures/pdf_excel_truth.json`): 493 / 493 cells on text PDFs (ruled 2-page statement, borderless report,
 merged headers), 262 / 264 cells on the scanned versions.
 
