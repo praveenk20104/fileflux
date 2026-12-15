@@ -24,17 +24,71 @@ Measured in headless Chrome on a **2-core cloud VM**. A normal 4–8 core laptop
 
 Files over Excel's 1,048,576-row limit are automatically split across extra sheets, with the header repeated on each.
 
-## The 48 tools
+## The 50 tools + Scan Files
 
 **1-click recipes:** Photo for online form (any photo → JPG under your KB limit) · iPhone photos → JPG ZIP · Scans → small PDF · PDFs → one numbered, compressed PDF · Video for WhatsApp
-**Documents & Office:** Word→PDF · PDF→Word (**exact layout: looks identical to the PDF, with editable text**; OCR for scans) · PDF→JPG/PNG · JPG/PNG→PDF · PowerPoint→PDF · Excel→CSV · CSV→Excel · Word/PDF→Text · OCR – image/scan to text (English + Hindi)
-**PDF tools:** Merge · Split / extract · Rotate · Watermark (any language) · Page numbers · Protect (AES-256) · Unlock · Compress PDF (incl. black & white and scan mode)
+**Documents & Office:** Word→PDF · **PDF→Excel / CSV (new)** · PDF→Word (**exact layout: looks identical to the PDF, with editable text**; OCR for scans) · PDF→JPG/PNG · JPG/PNG→PDF · PowerPoint→PDF · Excel→CSV · CSV→Excel · Word/PDF→Text · OCR – image/scan to text (English + Hindi)
+**PDF tools:** **Sign PDF (new)** · Merge · Split / extract · Rotate · Watermark (any language) · Page numbers · Protect (AES-256) · Unlock · Compress PDF (incl. black & white and scan mode)
 **Images:** HEIC→JPG/PNG (incl. 10-bit) · PNG→JPG · JPG→PNG · JPG/PNG→WebP · JPG/PNG→SVG · TIFF/BMP→JPG/PNG · **Remove background (AI – people, products, animals, objects)** · **Passport / visa photo maker (AI)**
 **Video:** MOV/MKV/AVI/WMV→MP4 · Video→GIF · Compress video · Video→MP3/WAV – hardware-accelerated (WebCodecs) with FFmpeg fallback
 **Audio:** WAV/FLAC/M4A/OGG/WMA→MP3 · WAV/FLAC→M4A · MP3/M4A→WAV
 **Compress & resize:** Compress image (quality or exact KB) · Resize image · Compress PDF · Compress audio
 **Archives:** Files/folder→ZIP (**ZIP64: no 4 GB or 65,535-file limit; huge jobs save straight to disk**) · RAR/7Z/TAR/GZ→ZIP
 **Data & web:** JSON→CSV · JSON→Excel · CSV→JSON · Excel→JSON · HTML→PDF · Markdown→PDF
+
+### New in this version
+
+**PDF → Excel / CSV** (`src/engines/pdftable.js`, `tablecore.js`, `xlsxwrite.js`)
+- Ruled tables: cells come from the drawn grid lines; merged cells (row and column spans) come from missing lines and are written as real Excel merged cells.
+- Borderless tables: columns come from white-space channels shared by every row; wrapped text (e.g. long bank narrations) is joined back into its row.
+- A table that continues on the next page becomes one table; the repeated header row is removed.
+- Numbers and dates become real Excel values that look exactly like the PDF: Indian grouping (1,33,750.00), ₹/$ signs, “Cr/Dr”, (negative) brackets, percentages, dd-mm-yyyy / 15 Jan 2026 dates. Account numbers and codes with leading zeros stay text. Option: keep everything as text.
+- Scanned pages and photos: automatic straightening, table lines found in the image and erased before OCR, word-level OCR, decimal-separator check per column.
+- Text whose PDF font has no readable character map (common in Indian government PDFs) is re-read with OCR, and only accepted when it agrees with the readable part.
+- Output: Excel (bold shaded header, borders, frozen header, filter, column widths) or CSV (one file per table, Excel-friendly UTF-8).
+
+**Sign PDF** (`src/sign/`)
+- Draw (pressure/speed-sensitive pen), type (4 handwriting fonts) or upload a photo of your signature. Also initials, date and free text.
+- Photo clean-up: lighting and shadows are flattened, paper colour removed, ruled lines / dust / specks removed, ink gets one even colour (own colour, blue or black), cropped and transparent – so on the PDF only the ink shows and the page background stays exactly as it was.
+- Place any number of signatures, any number of times, on any page; drag, resize, duplicate, “same spot on every page”.
+- The PDF is not re-rendered: signatures are added on top as high-resolution transparent images at the exact position shown (rotated and cropped pages handled). Password-protected PDFs are supported.
+
+**Scan Files** (`/scan-files`, `src/scan/`, `server/scan-core.mjs`)
+- Upload photos or PDFs → the text is read → its language is detected → it is translated into one of 70 languages
+  (Assamese, Bengali, Bodo, Dogri, Gujarati, Hindi, Kannada, Kashmiri, Konkani, Maithili, Malayalam, Manipuri, Marathi, Nepali, Odia, Punjabi, Sanskrit, Santali, Sindhi, Tamil, Telugu, Urdu, Angika, Awadhi, Bhili, Bhojpuri, Braj, Bundeli, Chakma, Chhattisgarhi, Garhwali, Gondi, Haryanvi, Ho, Khasi, Kodava, Kokborok, Kumaoni, Kurukh, Ladakhi, Lepcha, Limbu, Magahi, Marwari, Mizo, Mundari, Newari, Pahari, Rajasthani, Sikkimese, Sora, Tulu, English, Mandarin Chinese, Spanish, Arabic, Portuguese, Russian, Japanese, Turkish, Vietnamese, Korean, Indonesian, German, French, Javanese, Persian, Italian, Hausa).
+- Reading: PDFs with selectable text are read exactly on the device (tables kept). Scans and photos are read by AI vision (every script, incl. Ol Chiki, Meitei Mayek, Chakma, Lepcha, Limbu) – or, if the visitor prefers, on the device (English & Hindi).
+- Translation: Claude (default) with an optional second “expert review” pass that compares the translation with the original and fixes errors; optionally Google Cloud Translation for languages it supports.
+- Download: Word (.docx, editable, right-to-left for Urdu/Sindhi/Kashmiri/Arabic/Persian), PDF (every script shaped correctly, Noto fonts bundled), text, a two-column “both languages” Word file, and the original text.
+- Dashboard: every scan is kept in the visitor's own browser (IndexedDB) – open, compare side by side, translate into more languages, download again, delete.
+
+#### Turning on Scan Files (the translation service)
+Reading scans in every script and translating 70 languages needs large AI models, so Scan Files uses a small serverless function
+that holds your API key (the key must never be in the website itself). The function is already included for each host:
+
+| Host | File | What to do |
+|---|---|---|
+| Cloudflare Pages | `functions/api/scan.js` | Pages project → Settings → Environment variables → add `ANTHROPIC_API_KEY` (as a secret) → redeploy |
+| Netlify | `netlify/functions/scan.mjs` (routed in `netlify.toml`) | Site configuration → Environment variables → add `ANTHROPIC_API_KEY` → redeploy |
+| Vercel | `api/scan.js` | Project → Settings → Environment Variables → add `ANTHROPIC_API_KEY` → redeploy |
+| Anywhere else | `server/scan-server.mjs` (+ `server/Dockerfile.scan`) | run it (Docker, Cloud Run, Render, VPS) and set `scanApi` in `public/config.js` to its URL |
+
+Hosting note: Cloudflare Pages (recommended) and Vercel let the function run long enough for big pages. Netlify stops functions after
+10 seconds (26 s if raised) – fine for short documents, but for long pages use Cloudflare/Vercel, run `server/scan-server.mjs`, or set a faster
+model (`ANTHROPIC_MODEL=claude-sonnet-5-5`).
+
+Get an API key at console.anthropic.com. Optional settings (same place):
+`ANTHROPIC_MODEL` (default `claude-opus-5-5`, the most accurate; `claude-sonnet-5-5` costs less), `ANTHROPIC_REVIEW_MODEL`,
+`GOOGLE_TRANSLATE_KEY` + `TRANSLATE_ENGINE=auto` (use Google where it supports both languages, Claude elsewhere),
+`ALLOWED_ORIGINS` (your site's address), `SCAN_ACCESS_CODE` (visitors must enter a code – protects your budget). Set a monthly spend limit in the
+Anthropic console. Locally: put `ANTHROPIC_API_KEY=...` in a `.env` file and run `npm run dev`; `SCAN_MOCK=1` runs without any key (test answers).
+
+Privacy: the function stores and logs nothing. PDFs with selectable text never leave the device – only their text is sent for translation.
+Scanned pages are sent as images only when “AI reading” is chosen. The dashboard lives only in the visitor's browser.
+
+**About accuracy.** No machine reading or translation is 100 % accurate for every document. FileFlux uses the most accurate approach available
+(exact PDF text where it exists, a frontier AI model for scans, a second review pass) and always shows the original next to the translation, so
+important documents (legal, medical, financial) can be checked. Languages with few written resources (e.g. Ho, Sora, Kurukh, Gondi, Bhili,
+Lepcha, Limbu, Sikkimese) are translated less reliably than the major languages – have a native speaker check those.
 
 ### Also built in
 - **Tool chaining** – after a conversion, “Continue with →” sends the result straight into the next tool (e.g. HEIC → JPG → compress to 100 KB → ZIP).
@@ -101,7 +155,13 @@ Do **not** upload the pre-built `dist` folder with the CLI on the Hobby plan –
 
 ### Tests
 
-74 end-to-end tests drive the real interface in Chrome with real files of every format (`tests/fixtures`) and check the outputs. They also run automatically on GitHub for every push (`.github/workflows/test.yml`).
+`npm test` runs the end-to-end tests below; three more test scripts cover the new features:
+`node tests/sign.test.mjs` (signature position on rotated / cropped / landscape pages, measured with Poppler),
+`node tests/scan.test.mjs` (Scan Files flow; the service runs in test mode unless `ANTHROPIC_API_KEY` is set).
+PDF → Excel accuracy on the test PDFs (`tests/fixtures/pdf_excel_truth.json`): 493 / 493 cells on text PDFs (ruled 2-page statement, borderless report,
+merged headers), 262 / 264 cells on the scanned versions.
+
+80+ end-to-end tests drive the real interface in Chrome with real files of every format (`tests/fixtures`) and check the outputs. They also run automatically on GitHub for every push (`.github/workflows/test.yml`).
 
 ```bash
 npm run build

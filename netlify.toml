@@ -5,6 +5,16 @@
 [build.environment]
   NODE_VERSION = "22"
 
+[functions]
+  directory = "netlify/functions"
+
+# Scan Files: reading & translation service (netlify/functions/scan.mjs)
+[[redirects]]
+  from = "/api/scan"
+  to = "/.netlify/functions/scan"
+  status = 200
+  force = true
+
 # Single-page app: every tool has its own URL (/pdf-to-word, /compress-image ...)
 [[redirects]]
   from = "/*"

@@ -4,6 +4,11 @@
   "installCommand": "npm ci",
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
+  "functions": {
+    "api/scan.js": {
+      "maxDuration": 300
+    }
+  },
   "headers": [
     {
       "source": "/(.*)",
@@ -63,6 +68,10 @@
       "destination": "/pdf-to-word/index.html"
     },
     {
+      "source": "/pdf-to-excel",
+      "destination": "/pdf-to-excel/index.html"
+    },
+    {
       "source": "/pdf-to-image",
       "destination": "/pdf-to-image/index.html"
     },
@@ -117,6 +126,10 @@
     {
       "source": "/split-pdf",
       "destination": "/split-pdf/index.html"
+    },
+    {
+      "source": "/sign-pdf",
+      "destination": "/sign-pdf/index.html"
     },
     {
       "source": "/rotate-pdf",
@@ -247,7 +260,11 @@
       "destination": "/markdown-to-pdf/index.html"
     },
     {
-      "source": "/((?!assets/|vendor/).*)",
+      "source": "/scan-files",
+      "destination": "/scan-files/index.html"
+    },
+    {
+      "source": "/((?!assets/|vendor/|api/).*)",
       "destination": "/index.html"
     }
   ]
