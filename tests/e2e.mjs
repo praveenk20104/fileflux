@@ -100,6 +100,11 @@ const cases = [
   ['to-text', ['scanned_text.pdf'], {}],
   ['pdf-to-word', ['mixed_images.pdf', 'heavy.pdf'], {}],
   ['pdf-to-word', ['rotated.pdf'], {}],
+  ['pdf-to-excel', ['statement_ruled.pdf', 'report_borderless.pdf', 'merged_header.pdf', 'invoice.pdf', 'statement.pdf'], {}],
+  ['pdf-to-excel', ['statement_ruled_scan.pdf', 'report_borderless_scan.pdf'], {}],
+  ['pdf-to-excel', ['statement.pdf', 'report_borderless.pdf'], { format: 'csv' }],
+  ['pdf-to-excel', ['report.pdf', 'invoice.pdf'], { layout: 'page' }],
+  ['pdf-to-excel', ['locked.pdf'], { password: 'secret123' }],
   ['csv-to-excel', ['big.csv'], {}, 'big'],
   ['excel-to-csv', ['../output/big.xlsx'], {}, 'big'],
 ];

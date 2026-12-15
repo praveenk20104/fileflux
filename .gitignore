@@ -4,3 +4,5 @@ public/vendor
 tests/output
 tests/fixtures/big.csv
 .DS_Store
+.env
+.env.*

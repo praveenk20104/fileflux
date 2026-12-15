@@ -16,12 +16,14 @@ const config = {
   installCommand: 'npm ci',
   buildCommand: 'npm run build',
   outputDirectory: 'dist',
+  functions: { 'api/scan.js': { maxDuration: 300 } },
   headers: rules.map((r) => ({ source: toVercel(r.source), headers: r.headers })),
   rewrites: [
     // pre-rendered SEO page for every tool
     ...TOOLS.map((t) => ({ source: `/${t.id}`, destination: `/${t.id}/index.html` })),
-    // everything else -> the app (files that exist, like /assets and /vendor, are served first)
-    { source: '/((?!assets/|vendor/).*)', destination: '/index.html' },
+    { source: '/scan-files', destination: '/scan-files/index.html' },
+    // everything else -> the app (files that exist, like /assets and /vendor, and the /api functions are served first)
+    { source: '/((?!assets/|vendor/|api/).*)', destination: '/index.html' },
   ],
 };
 writeFileSync('vercel.json', JSON.stringify(config, null, 2) + '\n');

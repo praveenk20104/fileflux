@@ -3,3 +3,5 @@ dist
 public/vendor
 tests/output
 tests/fixtures
+tests/dev
+.env

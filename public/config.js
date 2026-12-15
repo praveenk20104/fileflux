@@ -11,6 +11,9 @@
    webcodecs      false = never use hardware (WebCodecs) video encoding, always use FFmpeg.
    videoThreads   false = never use the multi-threaded FFmpeg engine.
    bgModelUrl     Optional URL of the background-removal model (.onnx). Leave '' to use the copy in /vendor/bg.
+   scanApi        Scan Files reading & translation service. Default '/api/scan' (the serverless function that comes with
+                  this project on Cloudflare Pages, Netlify and Vercel). If the site is hosted elsewhere, run
+                  server/scan-server.mjs and put its full URL here, e.g. 'https://fileflux-scan-xxxxx.a.run.app/api/scan'.
    bgModes        Optional order of AI engines to try, e.g. ['cpu', 'cpu1'] to never use the GPU. Default: ['gpu', 'cpu', 'cpu1']. */
 window.FILEFLUX_CONFIG = {
   officeServer: '',
@@ -19,4 +22,5 @@ window.FILEFLUX_CONFIG = {
   webcodecs: true,
   videoThreads: true,
   bgModelUrl: '',
+  scanApi: '/api/scan',
 };

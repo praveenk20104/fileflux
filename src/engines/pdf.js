@@ -24,9 +24,9 @@ export async function openPdf(file, password) {
   }
 }
 
-async function closeDoc(doc) { try { if (typeof doc.destroy === 'function') await doc.destroy(); else await doc.loadingTask?.destroy(); } catch { /* ignore */ } }
+export async function closeDoc(doc) { try { if (typeof doc.destroy === 'function') await doc.destroy(); else await doc.loadingTask?.destroy(); } catch { /* ignore */ } }
 
-async function renderPage(page, scale) {
+export async function renderPage(page, scale) {
   const vp = page.getViewport({ scale });
   const c = makeCanvas(Math.floor(vp.width), Math.floor(vp.height));
   const ctx = c.getContext('2d');
@@ -40,7 +40,7 @@ export async function renderPageForOcr(page) {
   const canvas = await renderPage(page, pageScale(page, 300));
   return { canvas, widthPt: vp.width, heightPt: vp.height };
 }
-const pageScale = (page, dpi) => {
+export const pageScale = (page, dpi) => {
   // keep within browser canvas limits
   const vp = page.getViewport({ scale: 1 });
   let s = dpi / 72; const maxSide = 14000;
@@ -112,7 +112,7 @@ export async function pageLines(page, withFonts = false) {
     }
     // eslint-disable-next-line no-control-regex
     const str = it.str.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g, '');
-    items.push({ str, x, y, w: it.width, size, bold, italic, family, eol: it.hasEOL, rot: isRotated(vp.transform, it.transform), font: it.fontName, broken: /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFD]/.test(it.str) });
+    items.push({ str, x, y, w: it.width, size, bold, italic, family, eol: it.hasEOL, rot: isRotated(vp.transform, it.transform), font: it.fontName, broken: /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFD]/.test(it.str), bad: (it.str.match(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFD]/g) || []).length });
   }
   // group into lines by baseline
   items.sort((p, q) => (Math.abs(p.y - q.y) < Math.min(p.size, q.size) * 0.45 ? p.x - q.x : p.y - q.y));
@@ -234,7 +234,7 @@ async function pageImages(page, vp) {
 
 
 /* Drawn lines on a page (table borders), in viewport coordinates */
-async function pageRules(page, vp) {
+export async function pageRules(page, vp) {
   const lib = await pdfjs(); const OPS = lib.OPS;
   let ol; try { ol = await page.getOperatorList(); } catch { return { h: [], v: [] }; }
   const mul = (m, n) => [m[0] * n[0] + m[2] * n[1], m[1] * n[0] + m[3] * n[1], m[0] * n[2] + m[2] * n[3], m[1] * n[2] + m[3] * n[3], m[0] * n[4] + m[2] * n[5] + m[4], m[1] * n[4] + m[3] * n[5] + m[5]];

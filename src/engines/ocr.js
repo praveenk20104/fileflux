@@ -53,6 +53,37 @@ export async function ocrCanvas(canvas, langs, onProgress) {
   return { text: (data.text || '').replace(/\n{3,}/g, '\n\n').trim(), paragraphs, conf: data.confidence };
 }
 
+/** Word-level OCR (used for scanned tables). Returns words with boxes & baselines in source pixels. */
+export async function ocrWords(canvas, langs, onProgress, psm = '6') {
+  const { c, s } = prepare(canvas);
+  const w = await getWorker(langs);
+  logger = (m) => { if (m.status === 'recognizing text') onProgress?.(m.progress, 'Reading text'); else if (/load/.test(m.status)) onProgress?.(0, 'Loading language data'); };
+  await w.setParameters({ tessedit_pageseg_mode: psm, preserve_interword_spaces: '1' });
+  let data;
+  try { ({ data } = await w.recognize(c, {}, { blocks: true })); }
+  finally { logger = null; await w.setParameters({ tessedit_pageseg_mode: '6', preserve_interword_spaces: '0' }); }
+  const words = [];
+  for (const b of data.blocks || []) for (const p of b.paragraphs || []) for (const l of p.lines || []) {
+    const bl = l.baseline || { x0: l.bbox.x0, y0: l.bbox.y1, x1: l.bbox.x1, y1: l.bbox.y1 };
+    const lineH = l.bbox.y1 - l.bbox.y0;
+    for (const wd of l.words || []) {
+      const text = (wd.text || '').trim();
+      if (!text || (wd.confidence ?? 100) < 25) continue;
+      const cx = (wd.bbox.x0 + wd.bbox.x1) / 2;
+      const base = bl.y0 + (bl.y1 - bl.y0) * ((cx - bl.x0) / ((bl.x1 - bl.x0) || 1));
+      words.push({ text, x0: wd.bbox.x0 / s, x1: wd.bbox.x1 / s, y0: wd.bbox.y0 / s, y1: wd.bbox.y1 / s, base: base / s, lineH: lineH / s, conf: wd.confidence, bold: !!wd.is_bold });
+    }
+  }
+  return { words, conf: data.confidence };
+}
+/** OCR one short line of text (e.g. a table cell whose PDF text cannot be decoded) */
+export async function ocrLine(canvas, langs) {
+  const w = await getWorker(langs);
+  await w.setParameters({ tessedit_pageseg_mode: '7' });
+  try { const { data } = await w.recognize(canvas); return { text: (data.text || '').replace(/\s+/g, ' ').trim(), conf: data.confidence }; }
+  finally { await w.setParameters({ tessedit_pageseg_mode: '6' }); }
+}
+
 /* ---------------- OCR tool ---------------- */
 export async function ocrFile(file, opts, progress) {
   const langs = langList(opts.lang);

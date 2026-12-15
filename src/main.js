@@ -35,7 +35,7 @@ const I = {
   drop: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 15V3M7 8l5-5 5 5"/><path d="M4 15v4a2 2 0 002 2h12a2 2 0 002-2v-4"/></svg>',
   get: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 21h16"/></svg>',
 };
-const PILL = { PDF: 'c-pdf', DOCX: 'c-document', PPTX: 'c-document', TXT: 'c-document', XLSX: 'c-data', CSV: 'c-data', JSON: 'c-data', HTML: 'c-data', MD: 'c-data', JPG: 'c-image', PNG: 'c-image', WEBP: 'c-image', SVG: 'c-image', HEIC: 'c-image', TIFF: 'c-image', IMG: 'c-image', MP4: 'c-video', MOV: 'c-video', GIF: 'c-video', MP3: 'c-audio', WAV: 'c-audio', M4A: 'c-audio', FLAC: 'c-audio', ZIP: 'c-archive', RAR: 'c-archive', FILES: 'c-archive', KB: 'c-size', PX: 'c-size', SCAN: 'c-image' };
+const PILL = { PDF: 'c-pdf', DOCX: 'c-document', PPTX: 'c-document', TXT: 'c-document', XLSX: 'c-data', CSV: 'c-data', JSON: 'c-data', HTML: 'c-data', MD: 'c-data', JPG: 'c-image', PNG: 'c-image', WEBP: 'c-image', SVG: 'c-image', HEIC: 'c-image', TIFF: 'c-image', IMG: 'c-image', MP4: 'c-video', MOV: 'c-video', GIF: 'c-video', MP3: 'c-audio', WAV: 'c-audio', M4A: 'c-audio', FLAC: 'c-audio', ZIP: 'c-archive', RAR: 'c-archive', FILES: 'c-archive', KB: 'c-size', PX: 'c-size', SCAN: 'c-image', SIGN: 'c-pdf' };
 const ARR = '<svg class="arrow" width="22" height="16" viewBox="0 0 22 16" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 8h17M13 2l6 6-6 6"/></svg>';
 const pills = (t) => `<span class="fmt"><span class="pill ${PILL[t.from] || 'c-document'}">${t.from}</span>${ARR}<span class="pill ${PILL[t.to] || 'c-document'}">${t.to}</span></span>`;
 
@@ -105,7 +105,8 @@ function render() {
   applyStatic();
   const id = decodeURIComponent(location.pathname.replace(/^\/+|\/+$/g, ''));
   window.scrollTo(0, 0);
-  if (id && toolById[id]) renderTool(toolById[id]);
+  if (id === 'scan-files') renderScan();
+  else if (id && toolById[id]) (toolById[id].custom ? renderCustom(toolById[id]) : renderTool(toolById[id]));
   else renderHome();
   if (location.hash) { const el = document.getElementById(location.hash.slice(1)); if (el) setTimeout(() => el.scrollIntoView(), 30); }
 }
@@ -135,7 +136,7 @@ function toolsForSource(src) {
 const sourceOfExt = (ext) => SOURCES.find((s) => s.exts.includes(String(ext).toLowerCase()));
 const sourceOfTool = (t) => (t.accept === '*' ? SOURCES.find((s) => s.id === 'archive') : sourceOfExt(t.accept.split(',')[0].slice(1)));
 
-const POPULAR = ['pdf-to-word', 'compress-pdf', 'remove-background', 'heic-to-jpg', 'compress-image', 'word-to-pdf', 'merge-pdf', 'video-to-audio'];
+const POPULAR = ['pdf-to-word', 'pdf-to-excel', 'sign-pdf', 'compress-pdf', 'remove-background', 'heic-to-jpg', 'compress-image', 'word-to-pdf'];
 const CAT_BADGE = { recipe: ['1-CLICK', 'c-recipe'], document: ['DOC', 'c-document'], pdf: ['PDF', 'c-pdf'], image: ['JPG', 'c-image'], video: ['MP4', 'c-video'], audio: ['MP3', 'c-audio'], compress: ['KB', 'c-size'], archive: ['ZIP', 'c-archive'], data: ['{ }', 'c-data'] };
 const targetLabel = (t) => tr(TARGET_NAME[t.id] || NICE[t.to] || t.to);
 
@@ -174,6 +175,15 @@ function renderHome() {
       <div class="popular">${POPULAR.map((id) => toolById[id]).filter(Boolean).map((t) => `<a class="pcard k-${t.cat}" href="/${t.id}" data-link>${pills(t)}<b>${esc(toolTitle(t))}</b><span class="pc-d">${esc(toolDesc(t))}</span></a>`).join('')}</div>
     </div>
   </section>
+
+  <section class="section"><div class="wrap">
+    <a class="scan-promo" href="/scan-files" data-link style="text-decoration:none">
+      <div><h2>${tr('New: Scan Files – read & translate any document')}</h2>
+      <p>${tr('Upload a photo or PDF. FileFlux reads it, detects its language and translates it into the language you choose – Hindi, Bengali, Tamil, Urdu, Santali, Bhojpuri and 64 more. Download as Word, PDF or text.')}</p>
+      <div class="langs">${['हिन्दी', 'বাংলা', 'தமிழ்', 'తెలుగు', 'मराठी', 'ગુજરાતી', 'ಕನ್ನಡ', 'മലയാളം', 'ਪੰਜਾਬੀ', 'ଓଡ଼ିଆ', 'اردو', 'ᱥᱟᱱᱛᱟᱲᱤ', 'English', '中文', 'Español', 'العربية'].map((x) => `<span>${x}</span>`).join('')}<span>+54</span></div></div>
+      <span class="btn btn-primary">${tr('Open Scan Files')}</span>
+    </a>
+  </div></section>
 
   <section class="section cats-sec" id="tools">
     <div class="wrap">
@@ -565,6 +575,39 @@ function renderTool(t) {
     if (results.length === 1 && !nErr) toast(tr('Done! Your file is ready to download.'));
     resBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   };
+}
+
+/* ================= CUSTOM TOOL PAGES (interactive editors) ================= */
+function toolHero(t) {
+  const cat = CATEGORIES.find((c) => c.id === t.cat);
+  return `<section class="tool-hero k-${t.cat}">
+    <div class="wrap">
+      <nav class="crumb" aria-label="Breadcrumb"><a href="/" data-link>${tr('Home')}</a><span aria-hidden="true">/</span><a href="/#tools" data-link>${esc(tr(cat?.label || ''))}</a></nav>
+      <div class="th-row">${pills(t)}<div><h1>${esc(toolTitle(t))}</h1><p>${esc(toolDesc(t))}</p></div></div>
+    </div>
+  </section>`;
+}
+function renderCustom(t) {
+  setMeta(`${toolTitle(t)} – free, private & fast | FileFlux`, `${toolTitle(t)}: ${toolDesc(t)} Runs in your browser – no upload. FileFlux by Praveen Kumar.`);
+  const related = TOOLS.filter((x) => x.id !== t.id && (x.cat === t.cat || (x.also || []).includes(t.cat))).slice(0, 6);
+  app.innerHTML = `${toolHero(t)}<div id="custom"><p class="boot">${tr('Loading…')}</p></div>
+  ${related.length ? `<section class="wrap related"><h2>${tr('Related tools')}</h2><ul class="rel">${related.map(rowHtml).join('')}</ul></section>` : ''}
+  ${automationBand()}`;
+  const host = $('#custom');
+  const handed = pendingFiles; pendingFiles = null; // files from the home picker or "Continue with"
+  const load = { sign: () => import('./sign/sign.js') }[t.custom];
+  load().then((m) => { if (host.isConnected) m.mount(host, { t, tr, toast, esc, dropTarget, files: handed ? [...handed] : [], setBusy: (v) => { busy = v; } }); })
+    .catch((e) => { host.innerHTML = `<p class="boot">${esc(niceError(e))}</p>`; report(e, t.id); });
+}
+
+/* ================= SCAN FILES (scan → detect language → translate, with dashboard) ================= */
+function renderScan() {
+  setMeta(tr('Scan Files – read & translate any document into 70 languages | FileFlux'), 'Upload a photo or PDF: FileFlux reads it, detects the language and translates it into Hindi, English, Tamil, Bengali and 60+ more languages. Download as Word, PDF or text and keep every scan in your dashboard.');
+  app.innerHTML = `<div id="custom"><p class="boot">${tr('Loading…')}</p></div>${automationBand()}`;
+  const host = $('#custom');
+  const handed = pendingFiles; pendingFiles = null;
+  import('./scan/scan.js').then((m) => { if (host.isConnected) m.mount(host, { tr, toast, esc, dropTarget, files: handed ? [...handed] : [], setBusy: (v) => { busy = v; }, getLang }); })
+    .catch((e) => { host.innerHTML = `<p class="boot">${esc(niceError(e))}</p>`; report(e, 'scan-files'); });
 }
 
 function actionLabel(t) {
